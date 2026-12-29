@@ -1,10 +1,16 @@
 import { spawn } from 'node:child_process';
 
-type Options = { cwd: string; env: NodeJS.ProcessEnv; timeoutMs: number; maxOutput: number };
+type Options = {
+  cwd: string;
+  env: NodeJS.ProcessEnv;
+  timeoutMs: number;
+  maxOutput: number;
+  signal?: AbortSignal | undefined;
+};
 type Result = { outcome: string; output: string };
 
 export function runCommand(command: string, options: Options): Promise<Result> {
-  const { cwd, env, timeoutMs, maxOutput } = options;
+  const { cwd, env, timeoutMs, maxOutput, signal: cancelled } = options;
 
   return new Promise((resolve, reject) => {
     const child = spawn('bash', ['-c', command], {
@@ -33,13 +39,16 @@ export function runCommand(command: string, options: Options): Promise<Result> {
       }
     };
     const timer = setTimeout(() => stop(`stopped after ${timeoutMs / 1000} seconds`), timeoutMs);
+    const cancel = () => stop('cancelled by the user');
     const cleanUp = () => {
+      cancelled?.removeEventListener('abort', cancel);
       clearTimeout(timer);
       process.off('exit', killGroup);
       killGroup();
     };
 
     process.once('exit', killGroup);
+    cancelled?.addEventListener('abort', cancel);
     child.stdout.setEncoding('utf8').on('data', collect);
     child.stderr.setEncoding('utf8').on('data', collect);
     child.on('error', (error) => {

@@ -14,7 +14,7 @@ export const Answer = {
 } as const;
 export type Answer = (typeof Answer)[keyof typeof Answer];
 
-export type AskUser = (tool: Tool) => Promise<Answer>;
+export type AskUser = (tool: Tool, signal?: AbortSignal) => Promise<Answer>;
 
 export class Permissions {
   #askUser: AskUser;
@@ -24,13 +24,13 @@ export class Permissions {
     this.#askUser = askUser;
   }
 
-  async allows(tool: Tool, input: unknown): Promise<boolean> {
+  async allows(tool: Tool, input: unknown, signal?: AbortSignal): Promise<boolean> {
     if (tool.approval === Approval.NOT_NEEDED) return true;
 
     const rule = tool.approval === Approval.PER_TOOL ? tool.name : `${tool.name} ${JSON.stringify(input)}`;
     if (this.#alwaysAllowed.has(rule)) return true;
 
-    const answer = await this.#askUser(tool);
+    const answer = await this.#askUser(tool, signal);
     if (answer === Answer.ALWAYS) this.#alwaysAllowed.add(rule);
     return answer === Answer.YES || answer === Answer.ALWAYS;
   }

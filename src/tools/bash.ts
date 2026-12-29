@@ -11,10 +11,11 @@ export const bash = defineTool({
     command: { type: 'string', description: 'The command to run' },
   },
   approval: Approval.PER_INPUT,
-  async run({ command }, { project }) {
+  async run({ command }, { project, signal }) {
     const { OPENROUTER_API_KEY, ...env } = process.env;
     const { outcome, output } = await runCommand(command, {
       cwd: project,
+      signal,
       env,
       timeoutMs: 60_000,
       maxOutput: 1_000_000,

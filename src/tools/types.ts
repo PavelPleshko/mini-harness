@@ -1,6 +1,6 @@
 import type { Approval } from '../permissions/permissions.ts';
 
-export type ToolContext = { project: string };
+export type ToolContext = { project: string; signal?: AbortSignal | undefined };
 
 export interface Tool {
   name: string;

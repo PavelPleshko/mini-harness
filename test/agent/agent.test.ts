@@ -179,3 +179,49 @@ test('shortens very long tool results', async () => {
   assert.ok(results.length < 21_000);
   assert.match(results, /30000 characters left out/);
 });
+
+test('cancelling during a tool keeps a valid history of what was done', async () => {
+  const work = new AbortController();
+  const cancel = defineTool({
+    name: 'cancel',
+    description: 'Cancels while running',
+    params: {},
+    approval: Approval.NOT_NEEDED,
+    run: async () => {
+      work.abort(new Error('Cancelled'));
+      return 'half done';
+    },
+  });
+  const request = callTools(['a', 'shout', { text: 'x' }], ['b', 'cancel', {}], ['c', 'shout', { text: 'y' }]);
+  const { model, sent } = scriptedModel([request, replyWith('welcome back')]);
+  const agent = new Agent(model, { project, tools: [shout, cancel] });
+
+  await assert.rejects(agent.ask('go', work.signal), /Cancelled/);
+  assert.equal(sent.length, 1);
+
+  await agent.ask('carry on');
+  const cancelled = { content: 'The user cancelled this', is_error: true };
+  assert.deepEqual(sent[1], [
+    { role: 'user', content: 'go' },
+    { role: 'assistant', content: request.content },
+    {
+      role: 'user',
+      content: [
+        { type: 'tool_result', tool_use_id: 'a', content: 'X' },
+        { type: 'tool_result', tool_use_id: 'b', content: 'half done' },
+        { type: 'tool_result', tool_use_id: 'c', ...cancelled },
+      ],
+    },
+    { role: 'user', content: 'carry on' },
+  ]);
+});
+
+test('remembers finished tool calls when a later request fails', async () => {
+  const request = callTools(['a', 'shout', { text: 'x' }]);
+  const { model, sent } = scriptedModel([request, new Error('busy'), replyWith('ok')]);
+  const agent = new Agent(model, { project, tools: [shout] });
+
+  await assert.rejects(agent.ask('go'), /busy/);
+  await agent.ask('try again');
+  assert.equal(sent[2]?.length, 4);
+});

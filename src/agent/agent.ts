@@ -9,6 +9,7 @@ type AgentOptions = {
   project: string;
   tools?: Tool[];
   maxRequests?: number;
+  onText?: (text: string) => void;
   onToolCall?: (call: ToolUseBlock) => void;
   permissions?: Permissions;
 };
@@ -18,31 +19,33 @@ export class Agent {
   #project: string;
   #tools: Tool[];
   #maxRequests: number;
+  #onText: (text: string) => void;
   #onToolCall: (call: ToolUseBlock) => void;
   #permissions: Permissions;
   #messages: Message[] = [];
 
   constructor(model: Model, options: AgentOptions) {
     const { project, tools = [], maxRequests = 20 } = options;
-    const { onToolCall = () => {}, permissions = new Permissions() } = options;
+    const { onText = () => {}, onToolCall = () => {}, permissions = new Permissions() } = options;
     this.#model = model;
     this.#project = project;
     this.#tools = tools;
     this.#maxRequests = maxRequests;
+    this.#onText = onText;
     this.#onToolCall = onToolCall;
     this.#permissions = permissions;
   }
 
-  async ask(text: string): Promise<Reply> {
+  async ask(text: string, signal?: AbortSignal): Promise<Reply> {
     const messages: Message[] = [...this.#messages, { role: 'user', content: text }];
 
     for (let request = 1; request <= this.#maxRequests; request++) {
-      const reply = await this.#model.send(messages, this.#tools);
+      const reply = await this.#model.send(messages, this.#tools, { signal, onText: this.#onText });
       messages.push({ role: 'assistant', content: reply.content });
 
       const calls = reply.content.filter((block) => block.type === 'tool_use');
       if (calls.length === 0) {
-        this.#messages = messages;
+        this.#messages = [...messages];
         return reply;
       }
       if (reply.stop_reason !== 'tool_use') {
@@ -50,22 +53,28 @@ export class Agent {
       }
 
       const results: ToolResultBlock[] = [];
-      for (const call of calls) results.push(await this.#runTool(call));
+      for (const call of calls) results.push(await this.#runTool(call, signal));
       messages.push({ role: 'user', content: results });
+      this.#messages = [...messages];
+      signal?.throwIfAborted();
     }
     throw new Error(`Stopped: no final answer after ${this.#maxRequests} requests`);
   }
 
-  async #runTool(call: ToolUseBlock): Promise<ToolResultBlock> {
-    this.#onToolCall(call);
+  async #runTool(call: ToolUseBlock, signal?: AbortSignal): Promise<ToolResultBlock> {
     const result = { type: 'tool_result', tool_use_id: call.id } as const;
+    const cancelled = { ...result, content: 'The user cancelled this', is_error: true } as const;
+    if (signal?.aborted) return cancelled;
+
+    this.#onToolCall(call);
     try {
       const tool = this.#tools.find((candidate) => candidate.name === call.name);
       if (!tool) throw new Error(`Unknown tool "${call.name}"`);
-      if (!(await this.#permissions.allows(tool, call.input))) {
+      if (!(await this.#permissions.allows(tool, call.input, signal))) {
+        if (signal?.aborted) return cancelled;
         throw new Error('The user declined this tool call');
       }
-      const output = await tool.run(call.input, { project: this.#project });
+      const output = await tool.run(call.input, { project: this.#project, signal });
       return { ...result, content: truncate(output, MAX_RESULT_LENGTH) };
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);

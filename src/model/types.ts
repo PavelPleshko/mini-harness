@@ -25,6 +25,11 @@ export type Reply = {
   usage: { input_tokens: number; output_tokens: number };
 };
 
+export type SendOptions = {
+  signal?: AbortSignal | undefined;
+  onText?: (text: string) => void;
+};
+
 export interface Model {
-  send(messages: Message[], tools?: Tool[]): Promise<Reply>;
+  send(messages: Message[], tools?: Tool[], options?: SendOptions): Promise<Reply>;
 }

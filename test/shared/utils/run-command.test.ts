@@ -43,3 +43,11 @@ test('stops a command that prints without end', async () => {
 test('gives commands no input to wait for', async () => {
   assert.equal((await runCommand('read name', options)).outcome, 'exit code 1');
 });
+
+test('stops when cancelled', async () => {
+  const signal = AbortSignal.timeout(200);
+  const { outcome, output } = await runCommand('sleep 30 & echo $!; wait', { ...options, signal });
+  assert.equal(outcome, 'cancelled by the user');
+  await sleep(100);
+  assert.equal(isRunning(Number(output)), false);
+});
