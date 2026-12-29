@@ -1,4 +1,5 @@
 import { ModelService, textOf } from './model.js';
+import { getProviderConfig } from './providers.js';
 import { createFileLog } from './log.js';
 
 async function main() {
@@ -6,11 +7,8 @@ async function main() {
   if (!prompt) throw new Error('Usage: npm start -- "your question"');
 
   const { file, log } = createFileLog('logs');
-  const model = new ModelService({
-    provider: process.env.PROVIDER,
-    apiKey: process.env.OPENROUTER_API_KEY,
-    log,
-  });
+  const config = getProviderConfig(process.env.PROVIDER);
+  const model = new ModelService({ config, apiKey: process.env[config.apiKeyName], log });
 
   const reply = await model.send([{ role: 'user', content: prompt }]);
 

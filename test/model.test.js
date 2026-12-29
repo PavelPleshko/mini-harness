@@ -1,6 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ModelService, textOf } from '../src/model.js';
+import { Provider, getProviderConfig } from '../src/providers.js';
+
+const openrouter = getProviderConfig(Provider.OPENROUTER);
+const ollama = getProviderConfig(Provider.OLLAMA);
 
 const reply = {
   role: 'assistant',
@@ -27,7 +31,7 @@ const messages = [{ role: 'user', content: 'Hi' }];
 
 test('sends the messages and returns the whole reply', async () => {
   const { fetch, calls } = fakeFetch(200, reply);
-  const model = new ModelService({ provider: 'openrouter', apiKey: 'secret', fetch });
+  const model = new ModelService({ config: openrouter, apiKey: 'secret', fetch });
 
   assert.deepEqual(await model.send(messages), reply);
   assert.equal(calls.length, 1);
@@ -40,14 +44,14 @@ test('turns an API error into a readable exception', async () => {
     type: 'error',
     error: { type: 'authentication_error', message: 'invalid x-api-key' },
   });
-  const model = new ModelService({ provider: 'openrouter', apiKey: 'wrong', fetch });
+  const model = new ModelService({ config: openrouter, apiKey: 'wrong', fetch });
 
   await assert.rejects(model.send(messages), /401 authentication_error: invalid x-api-key/);
 });
 
 test('survives an error body that is not JSON', async () => {
   const { fetch } = fakeFetch(502, '<html>Bad gateway</html>');
-  const model = new ModelService({ provider: 'openrouter', apiKey: 'secret', fetch });
+  const model = new ModelService({ config: openrouter, apiKey: 'secret', fetch });
 
   await assert.rejects(model.send(messages), /502.*Bad gateway/);
 });
@@ -55,7 +59,7 @@ test('survives an error body that is not JSON', async () => {
 test('logs the request and response but never the key', async () => {
   const { fetch } = fakeFetch(200, reply);
   const entries = [];
-  const model = new ModelService({ provider: 'openrouter', apiKey: 'secret', fetch, log: (entry) => entries.push(entry) });
+  const model = new ModelService({ config: openrouter, apiKey: 'secret', fetch, log: (entry) => entries.push(entry) });
 
   await model.send(messages);
 
@@ -64,26 +68,22 @@ test('logs the request and response but never the key', async () => {
 });
 
 test('refuses to start without a key when the provider needs one', () => {
-  assert.throws(() => new ModelService({ provider: 'openrouter' }), /OPENROUTER_API_KEY/);
+  assert.throws(() => new ModelService({ config: openrouter }), /OPENROUTER_API_KEY/);
 });
 
-test('uses the local model by default and sends it no key', async () => {
+test('sends no key to a provider that does not need one', async () => {
   const { fetch, calls } = fakeFetch(200, reply);
-  await new ModelService({ apiKey: 'secret', fetch }).send(messages);
+  await new ModelService({ config: ollama, apiKey: 'secret', fetch }).send(messages);
 
-  assert.match(calls[0].url, /^http:\/\/localhost:11434\//);
+  assert.equal(calls[0].url, ollama.url);
   assert.ok(!JSON.stringify(calls).includes('secret'));
-});
-
-test('rejects an unknown provider', () => {
-  assert.throws(() => new ModelService({ provider: 'nope' }), /Unknown provider "nope".*ollama, openrouter/);
 });
 
 test('explains what to do when the provider cannot be reached', async () => {
   const fetch = async () => {
     throw new TypeError('fetch failed');
   };
-  await assert.rejects(new ModelService({ fetch }).send(messages), /Cannot reach ollama.*ollama serve/);
+  await assert.rejects(new ModelService({ config: ollama, fetch }).send(messages), /Cannot reach ollama.*ollama serve/);
 });
 
 test('textOf keeps only the text blocks', () => {

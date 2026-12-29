@@ -1,40 +1,19 @@
-// The only file that knows which model provider we talk to.
-// Both providers accept the Anthropic Messages format, so only these settings differ.
+// Sends conversations to a model. Which model, and where, comes from providers.js.
 
-const PROVIDERS = {
-  ollama: {
-    url: 'http://localhost:11434/v1/messages',
-    model: 'qwen3.5:9b',
-    needsKey: false,
-    hint: 'Is it running? Start it with "ollama serve".',
-  },
-  openrouter: {
-    url: 'https://openrouter.ai/api/v1/messages',
-    model: 'recursive/flint-v1.1:free',
-    needsKey: true,
-    hint: 'Check your internet connection.',
-  },
-};
 const MAX_TOKENS = 16000;
 
 export class ModelService {
   // "#" makes a field private: code outside this class cannot read the key.
-  #provider;
-  #settings;
+  #config;
   #apiKey;
   #fetch;
   #log;
 
-  constructor({ provider = 'ollama', apiKey, fetch = globalThis.fetch, log = () => {} } = {}) {
-    const settings = PROVIDERS[provider];
-    if (!settings) {
-      throw new Error(`Unknown provider "${provider}". Use one of: ${Object.keys(PROVIDERS).join(', ')}`);
+  constructor({ config, apiKey, fetch = globalThis.fetch, log = () => {} }) {
+    if (config.apiKeyName && !apiKey) {
+      throw new Error(`${config.apiKeyName} is not set. Copy .env.example to .env and add your key.`);
     }
-    if (settings.needsKey && !apiKey) {
-      throw new Error('OPENROUTER_API_KEY is not set. Copy .env.example to .env and add your key.');
-    }
-    this.#provider = provider;
-    this.#settings = settings;
+    this.#config = config;
     this.#apiKey = apiKey;
     this.#fetch = fetch;
     this.#log = log;
@@ -42,7 +21,7 @@ export class ModelService {
 
   // Takes the conversation so far, returns the model's next message.
   async send(messages) {
-    const body = { model: this.#settings.model, max_tokens: MAX_TOKENS, messages };
+    const body = { model: this.#config.model, max_tokens: MAX_TOKENS, messages };
     this.#log({ kind: 'request', body });
 
     const response = await this.#post(body);
@@ -62,14 +41,14 @@ export class ModelService {
   }
 
   async #post(body) {
-    const { url, needsKey, hint } = this.#settings;
+    const { name, url, apiKeyName, hint } = this.#config;
     const headers = { 'content-type': 'application/json' };
-    if (needsKey) headers.authorization = `Bearer ${this.#apiKey}`;
+    if (apiKeyName) headers.authorization = `Bearer ${this.#apiKey}`;
 
     try {
       return await this.#fetch(url, { method: 'POST', headers, body: JSON.stringify(body) });
     } catch (cause) {
-      throw new Error(`Cannot reach ${this.#provider}. ${hint}`, { cause });
+      throw new Error(`Cannot reach ${name}. ${hint}`, { cause });
     }
   }
 }
