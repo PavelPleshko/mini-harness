@@ -1,7 +1,8 @@
 # mini-harness
 
 A small coding agent for the terminal, built step by step to learn how one works.
-Node 24 or later, no npm dependencies.
+TypeScript, run directly by Node 24 or later. No runtime dependencies: `typescript`
+and `@types/node` are only for checking types.
 
 Install [Ollama](https://ollama.com) and get the model once (6.6 GB):
 
@@ -13,6 +14,7 @@ Then:
 
     npm start -- "Hello"
     npm test
+    npm install && npm run check   # check the types
 
 To save memory, start the server with a smaller context window:
 

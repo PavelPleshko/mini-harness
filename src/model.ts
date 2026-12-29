@@ -1,15 +1,25 @@
-// Sends conversations to a model. Which model, and where, comes from providers.js.
+// Sends conversations to a model. Which model, and where, comes from providers.ts.
+
+import type { ProviderConfig } from './providers.ts';
+import type { Log, Message, Reply } from './types.ts';
 
 const MAX_TOKENS = 16000;
 
+type ModelServiceOptions = {
+  config: ProviderConfig;
+  apiKey?: string | undefined;
+  fetch?: typeof globalThis.fetch;
+  log?: Log;
+};
+
 export class ModelService {
   // "#" makes a field private: code outside this class cannot read the key.
-  #config;
-  #apiKey;
-  #fetch;
-  #log;
+  #config: ProviderConfig;
+  #apiKey: string | undefined;
+  #fetch: typeof globalThis.fetch;
+  #log: Log;
 
-  constructor({ config, apiKey, fetch = globalThis.fetch, log = () => {} }) {
+  constructor({ config, apiKey, fetch = globalThis.fetch, log = () => {} }: ModelServiceOptions) {
     if (config.apiKeyName && !apiKey) {
       throw new Error(`${config.apiKeyName} is not set. Copy .env.example to .env and add your key.`);
     }
@@ -20,7 +30,7 @@ export class ModelService {
   }
 
   // Takes the conversation so far, returns the model's next message.
-  async send(messages) {
+  async send(messages: Message[]): Promise<Reply> {
     const body = { model: this.#config.model, max_tokens: MAX_TOKENS, messages };
     this.#log({ kind: 'request', body });
 
@@ -40,9 +50,9 @@ export class ModelService {
     return data;
   }
 
-  async #post(body) {
+  async #post(body: object): Promise<Response> {
     const { name, url, apiKeyName, hint } = this.#config;
-    const headers = { 'content-type': 'application/json' };
+    const headers: Record<string, string> = { 'content-type': 'application/json' };
     if (apiKeyName) headers.authorization = `Bearer ${this.#apiKey}`;
 
     try {
@@ -54,14 +64,15 @@ export class ModelService {
 }
 
 // A reply is a list of blocks (text, thinking, later tool calls), not one string.
-export function textOf(reply) {
+export function textOf(reply: Reply): string {
   return reply.content
     .filter((block) => block.type === 'text')
     .map((block) => block.text)
     .join('');
 }
 
-function parseJson(text) {
+// `any` because this is outside data: TypeScript cannot check what a server sends.
+function parseJson(text: string): any {
   try {
     return JSON.parse(text);
   } catch {

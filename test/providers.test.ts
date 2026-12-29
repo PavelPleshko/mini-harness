@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Provider, getProviderConfig } from '../src/providers.js';
+import { Provider, getProviderConfig } from '../src/providers.ts';
 
 test('uses the local model by default', () => {
   assert.equal(getProviderConfig().name, Provider.OLLAMA);

@@ -1,12 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ModelService, textOf } from '../src/model.js';
-import { Provider, getProviderConfig } from '../src/providers.js';
+import { ModelService, textOf } from '../src/model.ts';
+import { Provider, getProviderConfig } from '../src/providers.ts';
+import type { LogEntry, Message, Reply } from '../src/types.ts';
 
 const openrouter = getProviderConfig(Provider.OPENROUTER);
 const ollama = getProviderConfig(Provider.OLLAMA);
 
-const reply = {
+const reply: Reply = {
   role: 'assistant',
   content: [
     { type: 'thinking', thinking: '', signature: 'abc' },
@@ -17,17 +18,23 @@ const reply = {
 };
 
 // Stands in for the network: records what we send, returns what we choose.
-function fakeFetch(status, body) {
-  const calls = [];
-  const fetch = async (url, options) => {
-    calls.push({ url, headers: options.headers, body: JSON.parse(options.body) });
+type Call = { url: string; headers: Headers; body: any };
+
+function fakeFetch(status: number, body: unknown) {
+  const calls: Call[] = [];
+  const fetch: typeof globalThis.fetch = async (url, options) => {
+    calls.push({
+      url: String(url),
+      headers: new Headers(options?.headers),
+      body: JSON.parse(String(options?.body)),
+    });
     const text = typeof body === 'string' ? body : JSON.stringify(body);
     return new Response(text, { status });
   };
   return { fetch, calls };
 }
 
-const messages = [{ role: 'user', content: 'Hi' }];
+const messages: Message[] = [{ role: 'user', content: 'Hi' }];
 
 test('sends the messages and returns the whole reply', async () => {
   const { fetch, calls } = fakeFetch(200, reply);
@@ -35,8 +42,8 @@ test('sends the messages and returns the whole reply', async () => {
 
   assert.deepEqual(await model.send(messages), reply);
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].headers.authorization, 'Bearer secret');
-  assert.deepEqual(calls[0].body.messages, messages);
+  assert.equal(calls[0]?.headers.get('authorization'), 'Bearer secret');
+  assert.deepEqual(calls[0]?.body.messages, messages);
 });
 
 test('turns an API error into a readable exception', async () => {
@@ -58,7 +65,7 @@ test('survives an error body that is not JSON', async () => {
 
 test('logs the request and response but never the key', async () => {
   const { fetch } = fakeFetch(200, reply);
-  const entries = [];
+  const entries: LogEntry[] = [];
   const model = new ModelService({ config: openrouter, apiKey: 'secret', fetch, log: (entry) => entries.push(entry) });
 
   await model.send(messages);
@@ -75,8 +82,9 @@ test('sends no key to a provider that does not need one', async () => {
   const { fetch, calls } = fakeFetch(200, reply);
   await new ModelService({ config: ollama, apiKey: 'secret', fetch }).send(messages);
 
-  assert.equal(calls[0].url, ollama.url);
-  assert.ok(!JSON.stringify(calls).includes('secret'));
+  assert.equal(calls[0]?.url, ollama.url);
+  assert.equal(calls[0]?.headers.has('authorization'), false);
+  assert.ok(!JSON.stringify(calls[0]?.body).includes('secret'));
 });
 
 test('explains what to do when the provider cannot be reached', async () => {

@@ -1,6 +1,6 @@
-import { ModelService, textOf } from './model.js';
-import { getProviderConfig } from './providers.js';
-import { createFileLog } from './log.js';
+import { ModelService, textOf } from './model.ts';
+import { getProviderConfig } from './providers.ts';
+import { createFileLog } from './log.ts';
 
 async function main() {
   const prompt = process.argv.slice(2).join(' ');
@@ -8,7 +8,8 @@ async function main() {
 
   const { file, log } = createFileLog('logs');
   const config = getProviderConfig(process.env.PROVIDER);
-  const model = new ModelService({ config, apiKey: process.env[config.apiKeyName], log });
+  const apiKey = config.apiKeyName ? process.env[config.apiKeyName] : undefined;
+  const model = new ModelService({ config, apiKey, log });
 
   const reply = await model.send([{ role: 'user', content: prompt }]);
 
@@ -19,7 +20,7 @@ async function main() {
   );
 }
 
-main().catch((error) => {
-  console.error(error.message);
+main().catch((error: unknown) => {
+  console.error(error instanceof Error ? error.message : error);
   process.exitCode = 1;
 });
