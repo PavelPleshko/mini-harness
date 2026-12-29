@@ -1,5 +1,6 @@
 // Sends conversations to a model. Which model, and where, comes from providers.ts.
 
+import { parseJson } from './json.ts';
 import type { ProviderConfig } from './providers.ts';
 import type { Log, Message, Reply } from './types.ts';
 
@@ -69,13 +70,4 @@ export function textOf(reply: Reply): string {
     .filter((block) => block.type === 'text')
     .map((block) => block.text)
     .join('');
-}
-
-// `any` because this is outside data: TypeScript cannot check what a server sends.
-function parseJson(text: string): any {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
 }
