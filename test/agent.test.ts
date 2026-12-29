@@ -1,0 +1,139 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Agent } from '../src/agent.ts';
+import type { Message, Model, Reply, Tool } from '../src/types.ts';
+
+function replyWith(text: string): Reply {
+  return {
+    role: 'assistant',
+    content: [
+      { type: 'thinking', thinking: 'hmm' },
+      { type: 'text', text },
+    ],
+    stop_reason: 'end_turn',
+    usage: { input_tokens: 1, output_tokens: 1 },
+  };
+}
+
+// A reply that asks for tools: each entry is [id, tool name, input].
+function callTools(...calls: [string, string, unknown][]): Reply {
+  return {
+    ...replyWith(''),
+    content: calls.map(([id, name, input]) => ({ type: 'tool_use', id, name, input })),
+    stop_reason: 'tool_use',
+  };
+}
+
+const shout: Tool = {
+  name: 'shout',
+  description: 'Upper-cases text',
+  input_schema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
+  async run(input) {
+    const { text } = input as { text?: string };
+    if (!text) throw new Error('text is required');
+    return text.toUpperCase();
+  },
+};
+
+// A model that plays back a script and records what it was sent each time.
+function scriptedModel(script: (Reply | Error)[]) {
+  const sent: Message[][] = [];
+  const model: Model = {
+    async send(messages) {
+      sent.push(structuredClone(messages));
+      const next = script.shift();
+      if (!next) throw new Error('The script has run out of replies');
+      if (next instanceof Error) throw next;
+      return next;
+    },
+  };
+  return { model, sent };
+}
+
+test('sends the whole conversation every turn', async () => {
+  const first = replyWith('Hi Sam');
+  const { model, sent } = scriptedModel([first, replyWith('Sam')]);
+  const agent = new Agent(model);
+
+  await agent.ask('My name is Sam');
+  await agent.ask('What is my name?');
+
+  assert.deepEqual(sent[0], [{ role: 'user', content: 'My name is Sam' }]);
+  assert.deepEqual(sent[1], [
+    { role: 'user', content: 'My name is Sam' },
+    { role: 'assistant', content: first.content },
+    { role: 'user', content: 'What is my name?' },
+  ]);
+});
+
+test('returns the reply', async () => {
+  const reply = replyWith('Hello');
+  const { model } = scriptedModel([reply]);
+
+  assert.deepEqual(await new Agent(model).ask('Hi'), reply);
+});
+
+test('forgets a turn that failed, so the next one is still valid', async () => {
+  const { model, sent } = scriptedModel([new Error('busy'), replyWith('Hello')]);
+  const agent = new Agent(model);
+
+  await assert.rejects(agent.ask('first try'), /busy/);
+  await agent.ask('second try');
+
+  assert.deepEqual(sent[1], [{ role: 'user', content: 'second try' }]);
+});
+
+test('runs the tool, sends back the result, and returns the final answer', async () => {
+  const request = callTools(['call_1', 'shout', { text: 'hi' }]);
+  const answer = replyWith('It says HI');
+  const { model, sent } = scriptedModel([request, answer]);
+
+  assert.deepEqual(await new Agent(model, { tools: [shout] }).ask('Shout hi'), answer);
+  assert.deepEqual(sent[1], [
+    { role: 'user', content: 'Shout hi' },
+    { role: 'assistant', content: request.content },
+    { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'call_1', content: 'HI' }] },
+  ]);
+});
+
+test('answers several tool calls in one message', async () => {
+  const { model, sent } = scriptedModel([
+    callTools(['a', 'shout', { text: 'one' }], ['b', 'shout', { text: 'two' }]),
+    replyWith('done'),
+  ]);
+  await new Agent(model, { tools: [shout] }).ask('go');
+
+  assert.deepEqual(sent[1]?.at(-1)?.content, [
+    { type: 'tool_result', tool_use_id: 'a', content: 'ONE' },
+    { type: 'tool_result', tool_use_id: 'b', content: 'TWO' },
+  ]);
+});
+
+test('tells the model when a tool fails or does not exist', async () => {
+  const { model, sent } = scriptedModel([
+    callTools(['a', 'shout', {}], ['b', 'fly', {}]),
+    replyWith('sorry'),
+  ]);
+  await new Agent(model, { tools: [shout] }).ask('go');
+
+  assert.deepEqual(sent[1]?.at(-1)?.content, [
+    { type: 'tool_result', tool_use_id: 'a', content: 'text is required', is_error: true },
+    { type: 'tool_result', tool_use_id: 'b', content: 'Unknown tool "fly"', is_error: true },
+  ]);
+});
+
+test('stops a model that never finishes', async () => {
+  const forever = Array.from({ length: 5 }, () => callTools(['a', 'shout', { text: 'x' }]));
+  const { model, sent } = scriptedModel(forever);
+
+  await assert.rejects(new Agent(model, { tools: [shout], maxRequests: 3 }).ask('go'), /after 3 requests/);
+  assert.equal(sent.length, 3);
+});
+
+test('does not run a tool call that was cut off', async () => {
+  const cutOff: Reply = { ...callTools(['a', 'shout', { text: 'x' }]), stop_reason: 'max_tokens' };
+  const { model, sent } = scriptedModel([cutOff]);
+
+  await assert.rejects(new Agent(model, { tools: [shout] }).ask('go'), /max_tokens/);
+  assert.equal(sent.length, 1);
+});

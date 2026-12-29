@@ -2,7 +2,7 @@
 
 import { parseJson } from './json.ts';
 import type { ProviderConfig } from './providers.ts';
-import type { Log, Message, Reply } from './types.ts';
+import type { Log, Message, Model, Reply, Tool } from './types.ts';
 
 const MAX_TOKENS = 16000;
 
@@ -13,7 +13,7 @@ type ModelServiceOptions = {
   log?: Log;
 };
 
-export class ModelService {
+export class ModelService implements Model {
   // "#" makes a field private: code outside this class cannot read the key.
   #config: ProviderConfig;
   #apiKey: string | undefined;
@@ -31,8 +31,13 @@ export class ModelService {
   }
 
   // Takes the conversation so far, returns the model's next message.
-  async send(messages: Message[]): Promise<Reply> {
-    const body = { model: this.#config.model, max_tokens: MAX_TOKENS, messages };
+  async send(messages: Message[], tools: Tool[] = []): Promise<Reply> {
+    const body = {
+      model: this.#config.model,
+      max_tokens: MAX_TOKENS,
+      messages,
+      tools: tools.map(({ name, description, input_schema }) => ({ name, description, input_schema })),
+    };
     this.#log({ kind: 'request', body });
 
     const response = await this.#post(body);
@@ -64,7 +69,7 @@ export class ModelService {
   }
 }
 
-// A reply is a list of blocks (text, thinking, later tool calls), not one string.
+// A reply is a list of blocks (text, thinking, tool calls), not one string.
 export function textOf(reply: Reply): string {
   return reply.content
     .filter((block) => block.type === 'text')

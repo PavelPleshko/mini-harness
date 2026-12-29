@@ -1,0 +1,1 @@
+export const DISCOUNTS = { WELCOME10: 10, HALFPRICE: 50 };

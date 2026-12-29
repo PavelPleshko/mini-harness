@@ -21,6 +21,11 @@ To save memory, start the server with a smaller context window:
 
     OLLAMA_CONTEXT_LENGTH=32768 OLLAMA_FLASH_ATTENTION=1 OLLAMA_KV_CACHE_TYPE=q8_0 ollama serve
 
+## Which files it can see
+The agent works on the practice project in `sample/`, which has a bug on purpose. Set
+`PROJECT=/path/to/project` to use another folder. With an online model, the files it
+reads are sent to that provider.
+
 ## Online backup
 Copy `.env.example` to `.env`, add an OpenRouter key, and run with
 `PROVIDER=openrouter npm start -- "Hello"`. It is free for 50 requests a day. Free
