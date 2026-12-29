@@ -8,6 +8,7 @@ import { bash } from '../../src/tools/bash.ts';
 import { editFile } from '../../src/tools/edit-file.ts';
 import { listFiles } from '../../src/tools/list-files.ts';
 import { readFile } from '../../src/tools/read-file.ts';
+import { searchFiles } from '../../src/tools/search-files.ts';
 
 let parent: string;
 let context: { project: string };
@@ -57,6 +58,31 @@ test('list_files marks folders with a slash', async () => {
   assert.equal(await listFiles.run({ path: '.' }, context), 'hello.txt\nsrc/');
 });
 
+test('search_files gives the file, line number and line', async () => {
+  await writeFile(join(context.project, 'src/a.js'), 'let a;\n  total(1);\n');
+  await writeFile(join(context.project, 'b.js'), 'total(2)');
+  assert.equal(await searchFiles.run({ text: 'total(' }, context), 'b.js:1: total(2)\nsrc/a.js:2: total(1);');
+  assert.equal(await searchFiles.run({ text: 't.tal' }, context), 'No matches');
+  await assert.rejects(searchFiles.run({ text: '' }, context), /empty/);
+});
+
+test('search_files skips dependencies, binary files and links', async () => {
+  await mkdir(join(context.project, 'node_modules'));
+  await writeFile(join(context.project, 'node_modules/x.js'), 'private');
+  await writeFile(join(context.project, 'image.bin'), 'private\0');
+  await symlink(join(parent, 'secret.txt'), join(context.project, 'link.txt'));
+  await symlink(parent, join(context.project, 'up'));
+  assert.equal(await searchFiles.run({ text: 'private' }, context), 'No matches');
+});
+
+test('search_files stops after 100 matches and shortens long lines', async () => {
+  await writeFile(join(context.project, 'many.txt'), `${'x'.repeat(5000)}\n`.repeat(150));
+  const lines = (await searchFiles.run({ text: 'x' }, context)).split('\n');
+  assert.equal(lines.length, 101);
+  assert.match(lines.at(-1)!, /first 100 matches/);
+  assert.ok(lines[0]!.length < 250);
+});
+
 test('edit_file replaces the text exactly as given', async () => {
   await editFile.run({ path: 'hello.txt', old_text: 'one', new_text: '$& 1' }, context);
   assert.equal(await contents(), '$& 1 two two');
@@ -84,7 +110,7 @@ test('bash does not pass on the API key', async () => {
 
 test('only edits and commands need approval', () => {
   assert.deepEqual(
-    [readFile, listFiles, editFile, bash].map((tool) => tool.approval),
-    [Approval.NOT_NEEDED, Approval.NOT_NEEDED, Approval.PER_TOOL, Approval.PER_INPUT],
+    [readFile, listFiles, searchFiles, editFile, bash].map((tool) => tool.approval),
+    [Approval.NOT_NEEDED, Approval.NOT_NEEDED, Approval.NOT_NEEDED, Approval.PER_TOOL, Approval.PER_INPUT],
   );
 });
