@@ -1,0 +1,71 @@
+import { beforeEach, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, readFile as read, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { bash } from '../../src/tools/bash.ts';
+import { editFile } from '../../src/tools/edit-file.ts';
+import { listFiles } from '../../src/tools/list-files.ts';
+import { readFile } from '../../src/tools/read-file.ts';
+
+let parent: string;
+let context: { project: string };
+
+beforeEach(async () => {
+  parent = await mkdtemp(join(tmpdir(), 'mini-harness-'));
+  context = { project: join(parent, 'project') };
+  await mkdir(join(context.project, 'src'), { recursive: true });
+  await writeFile(join(context.project, 'hello.txt'), 'one two two');
+  await writeFile(join(parent, 'secret.txt'), 'private');
+});
+
+const contents = () => read(join(context.project, 'hello.txt'), 'utf8');
+
+test('read_file returns the file', async () => {
+  assert.equal(await readFile.run({ path: 'hello.txt' }, context), 'one two two');
+});
+
+test('file tools refuse paths outside the project', async () => {
+  const outside = /outside the project/;
+  const edit = { path: '../secret.txt', old_text: 'private', new_text: 'x' };
+  await assert.rejects(readFile.run({ path: '../secret.txt' }, context), outside);
+  await assert.rejects(readFile.run({ path: join(parent, 'secret.txt') }, context), outside);
+  await assert.rejects(listFiles.run({ path: '..' }, context), outside);
+  await assert.rejects(editFile.run(edit, context), outside);
+});
+
+test('list_files marks folders with a slash', async () => {
+  assert.equal(await listFiles.run({ path: '.' }, context), 'hello.txt\nsrc/');
+});
+
+test('edit_file replaces the text exactly as given', async () => {
+  await editFile.run({ path: 'hello.txt', old_text: 'one', new_text: '$& 1' }, context);
+  assert.equal(await contents(), '$& 1 two two');
+});
+
+test('edit_file changes nothing when the text is missing or appears twice', async () => {
+  const edit = (old_text: string) => editFile.run({ path: 'hello.txt', old_text, new_text: 'x' }, context);
+  await assert.rejects(edit('three'), /found 0 times/);
+  await assert.rejects(edit('two'), /found 2 times/);
+  await assert.rejects(edit(''), /empty/);
+  assert.equal(await contents(), 'one two two');
+});
+
+test('bash runs in the project and reports the exit code', async () => {
+  assert.equal(await bash.run({ command: 'cat hello.txt' }, context), 'exit code 0\none two two');
+  assert.equal(await bash.run({ command: 'echo oops >&2; exit 3' }, context), 'exit code 3\noops\n');
+});
+
+test('bash does not pass on the API key', async () => {
+  process.env.OPENROUTER_API_KEY = 'secret-key';
+  const output = await bash.run({ command: 'env' }, context);
+  delete process.env.OPENROUTER_API_KEY;
+  assert.ok(!output.includes('secret-key'));
+});
+
+test('only edits and commands need approval', () => {
+  assert.deepEqual(
+    [readFile, listFiles, editFile, bash].map((tool) => tool.needsApproval),
+    [false, false, true, true],
+  );
+});

@@ -101,7 +101,7 @@ test('textOf keeps only the text blocks', () => {
 test('describes the tools to the model, without their code', async () => {
   const { fetch, calls } = fakeFetch(200, reply);
   const description = { name: 'noop', description: 'Does nothing', input_schema: { type: 'object' } };
-  await new ModelService({ config: ollama, fetch }).send(messages, [{ ...description, run: async () => '' }]);
+  await new ModelService({ config: ollama, fetch }).send(messages, [{ ...description, needsApproval: false, run: async () => '' }]);
 
   assert.deepEqual(calls[0]?.body.tools, [description]);
 });

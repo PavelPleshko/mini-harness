@@ -1,32 +1,12 @@
-import { readFile } from 'node:fs/promises';
-import { isAbsolute, relative, resolve } from 'node:path';
-import type { Tool } from './types.ts';
+import * as fs from 'node:fs/promises';
+import { defineTool } from './define-tool.ts';
+import { insideProject } from './inside-project.ts';
 
-export function createReadFile(root: string): Tool {
-  return {
-    name: 'read_file',
-    description: 'Read a text file from the project. Returns the whole file.',
-    input_schema: {
-      type: 'object',
-      properties: {
-        path: { type: 'string', description: 'Path from the project root, such as src/cart.js' },
-      },
-      required: ['path'],
-    },
-    async run(input) {
-      const path = (input as { path?: unknown } | null)?.path;
-      if (typeof path !== 'string') throw new Error('"path" must be a string');
-      return readFile(insideProject(root, path), 'utf8');
-    },
-  };
-}
-
-// Does not follow symbolic links yet.
-function insideProject(root: string, path: string): string {
-  const full = resolve(root, path);
-  const fromRoot = relative(root, full);
-  if (fromRoot.startsWith('..') || isAbsolute(fromRoot)) {
-    throw new Error(`"${path}" is outside the project`);
-  }
-  return full;
-}
+export const readFile = defineTool({
+  name: 'read_file',
+  description: 'Read a text file from the project. Returns the whole file.',
+  params: {
+    path: { type: 'string', description: 'Path from the project root, such as src/cart.js' },
+  },
+  run: ({ path }, { project }) => fs.readFile(insideProject(project, path), 'utf8'),
+});

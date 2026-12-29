@@ -2,7 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Agent } from '../../src/agent/agent.ts';
 import type { Message, Model, Reply } from '../../src/model/types.ts';
-import type { Tool } from '../../src/tools/types.ts';
+import { defineTool } from '../../src/tools/define-tool.ts';
+
+const project = '/project';
 
 function replyWith(text: string): Reply {
   return {
@@ -24,16 +26,12 @@ function callTools(...calls: [string, string, unknown][]): Reply {
   };
 }
 
-const shout: Tool = {
+const shout = defineTool({
   name: 'shout',
   description: 'Upper-cases text',
-  input_schema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
-  async run(input) {
-    const { text } = input as { text?: string };
-    if (!text) throw new Error('text is required');
-    return text.toUpperCase();
-  },
-};
+  params: { text: { type: 'string', description: 'What to shout' } },
+  run: async ({ text }) => text.toUpperCase(),
+});
 
 function scriptedModel(script: (Reply | Error)[]) {
   const sent: Message[][] = [];
@@ -52,7 +50,7 @@ function scriptedModel(script: (Reply | Error)[]) {
 test('sends the whole conversation every turn', async () => {
   const first = replyWith('Hi Sam');
   const { model, sent } = scriptedModel([first, replyWith('Sam')]);
-  const agent = new Agent(model);
+  const agent = new Agent(model, { project });
 
   await agent.ask('My name is Sam');
   await agent.ask('What is my name?');
@@ -69,12 +67,12 @@ test('returns the reply', async () => {
   const reply = replyWith('Hello');
   const { model } = scriptedModel([reply]);
 
-  assert.deepEqual(await new Agent(model).ask('Hi'), reply);
+  assert.deepEqual(await new Agent(model, { project }).ask('Hi'), reply);
 });
 
 test('forgets a turn that failed, so the next one is still valid', async () => {
   const { model, sent } = scriptedModel([new Error('busy'), replyWith('Hello')]);
-  const agent = new Agent(model);
+  const agent = new Agent(model, { project });
 
   await assert.rejects(agent.ask('first try'), /busy/);
   await agent.ask('second try');
@@ -87,7 +85,7 @@ test('runs the tool, sends back the result, and returns the final answer', async
   const answer = replyWith('It says HI');
   const { model, sent } = scriptedModel([request, answer]);
 
-  assert.deepEqual(await new Agent(model, { tools: [shout] }).ask('Shout hi'), answer);
+  assert.deepEqual(await new Agent(model, { project, tools: [shout] }).ask('Shout hi'), answer);
   assert.deepEqual(sent[1], [
     { role: 'user', content: 'Shout hi' },
     { role: 'assistant', content: request.content },
@@ -100,7 +98,7 @@ test('answers several tool calls in one message', async () => {
     callTools(['a', 'shout', { text: 'one' }], ['b', 'shout', { text: 'two' }]),
     replyWith('done'),
   ]);
-  await new Agent(model, { tools: [shout] }).ask('go');
+  await new Agent(model, { project, tools: [shout] }).ask('go');
 
   assert.deepEqual(sent[1]?.at(-1)?.content, [
     { type: 'tool_result', tool_use_id: 'a', content: 'ONE' },
@@ -113,10 +111,10 @@ test('tells the model when a tool fails or does not exist', async () => {
     callTools(['a', 'shout', {}], ['b', 'fly', {}]),
     replyWith('sorry'),
   ]);
-  await new Agent(model, { tools: [shout] }).ask('go');
+  await new Agent(model, { project, tools: [shout] }).ask('go');
 
   assert.deepEqual(sent[1]?.at(-1)?.content, [
-    { type: 'tool_result', tool_use_id: 'a', content: 'text is required', is_error: true },
+    { type: 'tool_result', tool_use_id: 'a', content: '"text" must be a string', is_error: true },
     { type: 'tool_result', tool_use_id: 'b', content: 'Unknown tool "fly"', is_error: true },
   ]);
 });
@@ -125,7 +123,7 @@ test('stops a model that never finishes', async () => {
   const forever = Array.from({ length: 5 }, () => callTools(['a', 'shout', { text: 'x' }]));
   const { model, sent } = scriptedModel(forever);
 
-  await assert.rejects(new Agent(model, { tools: [shout], maxRequests: 3 }).ask('go'), /after 3 requests/);
+  await assert.rejects(new Agent(model, { project, tools: [shout], maxRequests: 3 }).ask('go'), /after 3 requests/);
   assert.equal(sent.length, 3);
 });
 
@@ -133,6 +131,38 @@ test('does not run a tool call that was cut off', async () => {
   const cutOff: Reply = { ...callTools(['a', 'shout', { text: 'x' }]), stop_reason: 'max_tokens' };
   const { model, sent } = scriptedModel([cutOff]);
 
-  await assert.rejects(new Agent(model, { tools: [shout] }).ask('go'), /max_tokens/);
+  await assert.rejects(new Agent(model, { project, tools: [shout] }).ask('go'), /max_tokens/);
   assert.equal(sent.length, 1);
+});
+
+test('runs a risky tool only when the user approves', async () => {
+  for (const approved of [true, false]) {
+    let ran = false;
+    const erase = defineTool({
+      name: 'erase',
+      description: 'Erases everything',
+      params: {},
+      needsApproval: true,
+      run: async () => {
+        ran = true;
+        return 'erased';
+      },
+    });
+    const { model, sent } = scriptedModel([callTools(['a', 'erase', {}]), replyWith('ok')]);
+    await new Agent(model, { project, tools: [erase], approve: async () => approved }).ask('go');
+
+    assert.equal(ran, approved);
+    const expected = approved
+      ? { content: 'erased' }
+      : { content: 'The user declined this tool call', is_error: true };
+    assert.deepEqual(sent[1]?.at(-1)?.content, [{ type: 'tool_result', tool_use_id: 'a', ...expected }]);
+  }
+});
+
+test('declines risky tools when nobody can be asked', async () => {
+  const risky = { ...shout, needsApproval: true };
+  const { model, sent } = scriptedModel([callTools(['a', 'shout', { text: 'x' }]), replyWith('ok')]);
+  await new Agent(model, { project, tools: [risky] }).ask('go');
+
+  assert.match(JSON.stringify(sent[1]), /declined/);
 });

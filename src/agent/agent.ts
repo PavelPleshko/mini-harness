@@ -2,23 +2,31 @@ import type { Message, Model, Reply, ToolResultBlock, ToolUseBlock } from '../mo
 import type { Tool } from '../tools/types.ts';
 
 type AgentOptions = {
+  project: string;
   tools?: Tool[];
   maxRequests?: number;
   onToolCall?: (call: ToolUseBlock) => void;
+  approve?: (call: ToolUseBlock) => Promise<boolean>;
 };
 
 export class Agent {
   #model: Model;
+  #project: string;
   #tools: Tool[];
   #maxRequests: number;
   #onToolCall: (call: ToolUseBlock) => void;
+  #approve: (call: ToolUseBlock) => Promise<boolean>;
   #messages: Message[] = [];
 
-  constructor(model: Model, { tools = [], maxRequests = 20, onToolCall = () => {} }: AgentOptions = {}) {
+  constructor(model: Model, options: AgentOptions) {
+    const { project, tools = [], maxRequests = 20 } = options;
+    const { onToolCall = () => {}, approve = async () => false } = options;
     this.#model = model;
+    this.#project = project;
     this.#tools = tools;
     this.#maxRequests = maxRequests;
     this.#onToolCall = onToolCall;
+    this.#approve = approve;
   }
 
   async ask(text: string): Promise<Reply> {
@@ -50,7 +58,10 @@ export class Agent {
     try {
       const tool = this.#tools.find((candidate) => candidate.name === call.name);
       if (!tool) throw new Error(`Unknown tool "${call.name}"`);
-      return { ...result, content: await tool.run(call.input) };
+      if (tool.needsApproval && !(await this.#approve(call))) {
+        throw new Error('The user declined this tool call');
+      }
+      return { ...result, content: await tool.run(call.input, { project: this.#project }) };
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       return { ...result, content: reason, is_error: true };

@@ -1,0 +1,27 @@
+import * as fs from 'node:fs/promises';
+import { defineTool } from './define-tool.ts';
+import { insideProject } from './inside-project.ts';
+
+export const editFile = defineTool({
+  name: 'edit_file',
+  description:
+    'Replace text in an existing file. old_text must match the file exactly and appear only once, ' +
+    'so read the file first and include enough surrounding text.',
+  params: {
+    path: { type: 'string', description: 'Path from the project root' },
+    old_text: { type: 'string', description: 'The exact text to replace' },
+    new_text: { type: 'string', description: 'The text to put in its place' },
+  },
+  needsApproval: true,
+  async run({ path, old_text, new_text }, { project }) {
+    if (old_text === '') throw new Error('old_text must not be empty');
+
+    const file = insideProject(project, path);
+    const before = await fs.readFile(file, 'utf8');
+    const matches = before.split(old_text).length - 1;
+    if (matches !== 1) throw new Error(`old_text was found ${matches} times in ${path}, expected 1`);
+
+    await fs.writeFile(file, before.replace(old_text, () => new_text));
+    return `Edited ${path}`;
+  },
+});

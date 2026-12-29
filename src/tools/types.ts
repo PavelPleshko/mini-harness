@@ -1,6 +1,9 @@
+export type ToolContext = { project: string };
+
 export interface Tool {
   name: string;
   description: string;
   input_schema: object;
-  run(input: unknown): Promise<string>;
+  needsApproval: boolean;
+  run(input: unknown, context: ToolContext): Promise<string>;
 }

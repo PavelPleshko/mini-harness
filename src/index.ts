@@ -1,45 +1,37 @@
-import { createInterface } from 'node:readline/promises';
 import { resolve } from 'node:path';
 import { Agent } from './agent/agent.ts';
+import { formatCall } from './cli/format-call.ts';
+import { Terminal } from './cli/terminal.ts';
 import { ModelService, textOf } from './model/model-service.ts';
 import { getProviderConfig } from './model/providers.ts';
 import { createFileLog } from './shared/utils/log.ts';
-import { createReadFile } from './tools/read-file.ts';
+import { tools } from './tools/index.ts';
 
 async function main() {
   const { file, log } = createFileLog('logs');
   const config = getProviderConfig(process.env.PROVIDER);
   const apiKey = config.apiKeyName ? process.env[config.apiKeyName] : undefined;
   const project = resolve(process.env.PROJECT ?? 'sample');
+  const model = new ModelService({ config, apiKey, log });
 
-  const agent = new Agent(new ModelService({ config, apiKey, log }), {
-    tools: [createReadFile(project)],
-    onToolCall: (call) => console.log(`→ ${call.name} ${JSON.stringify(call.input)}`),
+  const terminal = new Terminal();
+  const agent = new Agent(model, {
+    project,
+    tools,
+    onToolCall: (call) => console.log(formatCall(call)),
+    approve: () => terminal.confirm('  Allow this?'),
   });
 
-  const question = process.argv.slice(2).join(' ');
-  if (question) return answer(agent, question);
+  try {
+    const question = process.argv.slice(2).join(' ');
+    if (question) return await answer(agent, question);
 
-  console.log(`Chatting with ${config.model} about ${project}\nCtrl+D to quit. Log: ${file}\n`);
-  await chat(agent);
-}
-
-async function chat(agent: Agent) {
-  const terminal = createInterface({ input: process.stdin, output: process.stdout, prompt: '> ' });
-  let open = true;
-  terminal.on('close', () => (open = false));
-  terminal.on('SIGINT', () => process.exit(130));
-
-  terminal.prompt();
-  for await (const line of terminal) {
-    if (line.trim()) {
-      try {
-        await answer(agent, line);
-      } catch (error) {
-        printError(error);
-      }
+    console.log(`Chatting with ${config.model} about ${project}\nCtrl+D to quit. Log: ${file}\n`);
+    for await (const line of terminal.lines()) {
+      await answer(agent, line).catch(printError);
     }
-    if (open) terminal.prompt();
+  } finally {
+    terminal.close();
   }
 }
 
