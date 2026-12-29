@@ -2,18 +2,15 @@
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { Agent } from './agent/agent.ts';
+import { createCodingAgent } from './agent/coding-agent.ts';
 import { formatCall } from './cli/format-call.ts';
 import { formatUsage } from './cli/format-usage.ts';
 import { Terminal } from './cli/terminal.ts';
-import { createSystemPrompt } from './context/system-prompt.ts';
 import { ModelService } from './model/model-service.ts';
 import { getProviderConfig } from './model/providers.ts';
 import { Permissions } from './permissions/permissions.ts';
 import { createSession, resumeSession } from './sessions/session-files.ts';
 import { createFileLog } from './shared/utils/log.ts';
-import { tools } from './tools/index.ts';
-import { createTaskTool } from './tools/task.ts';
 
 const HOME = resolve(import.meta.dirname, '..');
 const ENV_FILE = join(HOME, '.env');
@@ -34,8 +31,6 @@ async function main() {
   });
   const resumed = values.continue ? resumeSession(SESSIONS_FOLDER, project) : undefined;
 
-  const system = await createSystemPrompt(project);
-
   const terminal = new Terminal();
   try {
     const model = new ModelService({
@@ -44,27 +39,19 @@ async function main() {
       log,
       onRetry: (waitMs) => terminal.showStatus(`The model is busy. Trying again in ${waitMs / 1000}s…`),
     });
-    const onRequest = () => terminal.showStatus('Thinking…');
-    const task = createTaskTool({
+    const agent = await createCodingAgent({
       model,
-      tools,
-      system,
-      contextWindow,
-      onRequest,
-      onToolCall: (call) => terminal.writeLine(formatCall(call).replace(/^/gm, '  | ')),
-      onFinish: (tokens) => terminal.writeLine(`  | done, its context: ${tokens.toLocaleString('en-US')} tokens`),
-    });
-    const agent = new Agent(model, {
       project,
-      system,
-      tools: [...tools, task],
-      session: resumed ?? createSession(SESSIONS_FOLDER, project),
       contextWindow,
-      onRequest,
+      permissions: new Permissions(terminal.askPermission),
+      session: resumed ?? createSession(SESSIONS_FOLDER, project),
+      onRequest: () => terminal.showStatus('Thinking…'),
       onText: terminal.write,
       onToolCall: (call) => terminal.writeLine(formatCall(call)),
       onSummary: (summary) => terminal.writeLine(`--- Summary, replaces the chat so far ---\n${summary}\n---`),
-      permissions: new Permissions(terminal.askPermission),
+      onSubagentToolCall: (call) => terminal.writeLine(formatCall(call).replace(/^/gm, '  | ')),
+      onSubagentFinish: (tokens) =>
+        terminal.writeLine(`  | done, its context: ${tokens.toLocaleString('en-US')} tokens`),
     });
 
     const question = positionals.join(' ');

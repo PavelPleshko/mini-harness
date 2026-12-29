@@ -16,6 +16,7 @@ Then:
     npm run sample -- "Hello"       # one question, then exit
     npm run sample -- --continue    # go on with the last chat about it
     npm test
+    npm run eval                    # score the agent, about 10 minutes
     npm install && npm run check   # check the types
 
 To save memory, start the server with a smaller context window:
@@ -35,6 +36,7 @@ To save memory, start the server with a smaller context window:
     src/cli/            the terminal: input, questions, output
     src/shared/utils/   small helpers that belong to no feature
     test/               same folders as src/
+    evals/              tasks that measure how good the agent is
     sample/             a practice project for the agent
 
 ## Which project it works on
