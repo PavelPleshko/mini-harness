@@ -13,6 +13,7 @@ import { Permissions } from './permissions/permissions.ts';
 import { createSession, resumeSession } from './sessions/session-files.ts';
 import { createFileLog } from './shared/utils/log.ts';
 import { tools } from './tools/index.ts';
+import { createTaskTool } from './tools/task.ts';
 
 const HOME = resolve(import.meta.dirname, '..');
 const ENV_FILE = join(HOME, '.env');
@@ -43,13 +44,23 @@ async function main() {
       log,
       onRetry: (waitMs) => terminal.showStatus(`The model is busy. Trying again in ${waitMs / 1000}s…`),
     });
+    const onRequest = () => terminal.showStatus('Thinking…');
+    const task = createTaskTool({
+      model,
+      tools,
+      system,
+      contextWindow,
+      onRequest,
+      onToolCall: (call) => terminal.writeLine(formatCall(call).replace(/^/gm, '  | ')),
+      onFinish: (tokens) => terminal.writeLine(`  | done, its context: ${tokens.toLocaleString('en-US')} tokens`),
+    });
     const agent = new Agent(model, {
       project,
       system,
-      tools,
+      tools: [...tools, task],
       session: resumed ?? createSession(SESSIONS_FOLDER, project),
       contextWindow,
-      onRequest: () => terminal.showStatus('Thinking…'),
+      onRequest,
       onText: terminal.write,
       onToolCall: (call) => terminal.writeLine(formatCall(call)),
       onSummary: (summary) => terminal.writeLine(`--- Summary, replaces the chat so far ---\n${summary}\n---`),

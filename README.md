@@ -29,7 +29,7 @@ To save memory, start the server with a smaller context window:
     src/sessions/       saving and resuming chats
     src/model/          talking to a model: service, providers, message types
     src/context/        the system prompt and project instructions
-    src/tools/          what the agent can do
+    src/tools/          what the agent can do, including starting subagents
     src/permissions/    what it may do without asking
     src/cli/            the terminal: input, questions, output
     src/shared/utils/   small helpers that belong to no feature
