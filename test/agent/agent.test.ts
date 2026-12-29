@@ -269,3 +269,28 @@ test('tells the model what happened between questions', async () => {
   await agent.ask('second');
   assert.match(JSON.stringify(sent[1]), /undid your edit.*second/);
 });
+
+const sameCall = () => callTools(['a', 'shout', { text: 'hi' }]);
+
+test('warns the model when it repeats itself, then stops and keeps the work', async () => {
+  const { model, sent } = scriptedModel([...Array.from({ length: 5 }, sameCall), replyWith('Sorry')]);
+  const agent = new Agent(model, { project, tools: [shout] });
+
+  await assert.rejects(agent.ask('go'), /keeps repeating the same shout call.*go on/);
+  assert.equal(sent.length, 5);
+  assert.doesNotMatch(JSON.stringify(sent[2]), /exact call/);
+  assert.match(JSON.stringify(sent[3]), /exact call/);
+
+  await agent.ask('go on');
+  const results = JSON.stringify(sent[5]).match(/"type":"tool_result"/g);
+  assert.equal(results?.length, 5, 'every call has a result');
+});
+
+test('a new question starts counting again', async () => {
+  const script = [sameCall(), sameCall(), replyWith('one'), sameCall(), sameCall(), replyWith('two')];
+  const { model, sent } = scriptedModel(script);
+  const agent = new Agent(model, { project, tools: [shout] });
+  await agent.ask('first');
+  await agent.ask('second');
+  assert.doesNotMatch(JSON.stringify(sent), /exact call/);
+});

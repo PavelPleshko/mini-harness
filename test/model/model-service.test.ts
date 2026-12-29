@@ -210,3 +210,41 @@ test('sends the system prompt separately from the messages', async () => {
   assert.equal(calls[0]?.body.system, 'Be brief.');
   assert.deepEqual(calls[0]?.body.messages, messages);
 });
+
+function slowFetch(gapMs: number, list: object[], { answers = true } = {}) {
+  const fetch: typeof globalThis.fetch = async (_url, options) => {
+    const signal = options!.signal!;
+    if (!answers) return new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
+    const waiting = [...list];
+    const body = new ReadableStream<Uint8Array>({
+      start: (controller) => signal.addEventListener('abort', () => controller.error(signal.reason)),
+      async pull(controller) {
+        const next = waiting.shift();
+        if (!next) return new Promise(() => {});
+        await new Promise((resolve) => setTimeout(resolve, gapMs));
+        if (!signal.aborted) controller.enqueue(new TextEncoder().encode(events([next])));
+      },
+    });
+    return new Response(body);
+  };
+  return fetch;
+}
+
+test('stops waiting for a model that goes silent', { timeout: 5000 }, async () => {
+  const send = (fetch: typeof globalThis.fetch) =>
+    new ModelService({ config: ollama, fetch, maxSilenceMs: 100 }).send(messages);
+
+  await assert.rejects(send(slowFetch(1, [], { answers: false })), /ollama sent nothing for 0.1 seconds/);
+  await assert.rejects(send(slowFetch(1, greeting.slice(0, 5))), /ollama sent nothing for 0.1 seconds/);
+});
+
+test('waits for a slow model that keeps going', { timeout: 5000 }, async () => {
+  const model = new ModelService({ config: ollama, fetch: slowFetch(40, greeting), maxSilenceMs: 300 });
+  assert.deepEqual(await model.send(messages), reply);
+});
+
+test('waiting for a busy model does not count as silence', { timeout: 5000 }, async () => {
+  const { fetch } = fakeFetch(failure(429, 'rate_limit_error'), ok(greeting));
+  const model = new ModelService({ config: ollama, fetch, retryDelayMs: 150, maxSilenceMs: 100 });
+  assert.deepEqual(await model.send(messages), reply);
+});

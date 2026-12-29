@@ -1,14 +1,19 @@
 import { estimateTokens, totalTokens } from '../model/tokens.ts';
 import type { Message, Model, Reply, ToolResultBlock, ToolUseBlock } from '../model/types.ts';
-import { Permissions } from '../permissions/permissions.ts';
+import { Approval, Permissions } from '../permissions/permissions.ts';
 import { Session } from '../sessions/session.ts';
 import { truncate } from '../shared/utils/truncate.ts';
 import type { Tool } from '../tools/types.ts';
 import type { Edit } from '../undo/reverse-edit.ts';
+import { Repeat, RepeatGuard } from './repeat-guard.ts';
 import { SUMMARY_REQUEST, summaryMessage } from './summary.ts';
 
 const MAX_RESULT_LENGTH = 20_000;
 const SUMMARIZE_AT = 0.75;
+const REPEAT_WARNING =
+  'You already made this exact call and nothing has changed since. ' +
+  'Try something else, or tell the user what is in the way.';
+const GO_ON = 'The work so far is kept. Say "go on" to continue, or explain what to do differently.';
 const EMPTY_ANSWER: Message = {
   role: 'user',
   content: 'Your last answer was empty. Finish what is left to do, then answer.',
@@ -71,11 +76,13 @@ export class Agent {
   async ask(text: string, signal?: AbortSignal): Promise<Reply> {
     let unsaved: Message[] = [{ role: 'user', content: text }];
     let askedAgain = false;
+    const guard = new RepeatGuard();
 
     for (let request = 1; request <= this.#maxRequests; request++) {
       if (this.#isNearlyFull(unsaved)) {
         await this.summarize(signal, text);
         unsaved = [];
+        guard.forget();
       }
       const messages = [...this.#session.messages, ...unsaved];
       this.#onRequest();
@@ -103,13 +110,21 @@ export class Agent {
       }
 
       const results: ToolResultBlock[] = [];
-      for (const call of calls) results.push(await this.#runTool(call, signal));
+      let stuckOn = '';
+      for (const call of calls) {
+        const repeat = guard.check(call, this.#canChangeThings(call));
+        if (repeat === Repeat.STOP) stuckOn = call.name;
+        const result = stuckOn ? notRun(call) : await this.#runTool(call, signal);
+        if (repeat === Repeat.WARN) result.content += `\n\n${REPEAT_WARNING}`;
+        results.push(result);
+      }
       this.#session.append([...unsaved, { role: 'user', content: results }]);
       this.#measured = measured;
       unsaved = [];
       signal?.throwIfAborted();
+      if (stuckOn) throw new Error(`Stopped: the model keeps repeating the same ${stuckOn} call. ${GO_ON}`);
     }
-    throw new Error(`Stopped: no final answer after ${this.#maxRequests} requests`);
+    throw new Error(`Stopped: no final answer after ${this.#maxRequests} requests. ${GO_ON}`);
   }
 
   async summarize(signal?: AbortSignal, request?: string): Promise<void> {
@@ -137,6 +152,11 @@ export class Agent {
     return tokens + estimateTokens(added) > this.#contextWindow * SUMMARIZE_AT;
   }
 
+  #canChangeThings({ name }: ToolUseBlock): boolean {
+    const tool = this.#tools.find((candidate) => candidate.name === name);
+    return tool !== undefined && tool.approval !== Approval.NOT_NEEDED;
+  }
+
   async #runTool(call: ToolUseBlock, signal?: AbortSignal): Promise<ToolResultBlock> {
     const result = { type: 'tool_result', tool_use_id: call.id } as const;
     const cancelled = { ...result, content: 'The user cancelled this', is_error: true } as const;
@@ -161,6 +181,10 @@ export class Agent {
       return { ...result, content: reason, is_error: true };
     }
   }
+}
+
+function notRun({ id }: ToolUseBlock): ToolResultBlock {
+  return { type: 'tool_result', tool_use_id: id, content: 'Not run: you keep repeating the same call', is_error: true };
 }
 
 function isEmpty({ content, stop_reason }: Reply): boolean {
