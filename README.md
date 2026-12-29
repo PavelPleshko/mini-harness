@@ -49,6 +49,10 @@ it edit real files. With an online model, the files it reads are sent to that pr
 
 Logs and saved chats always go to this folder, never into your project.
 
+Files that often hold secrets, such as `.env`, keys and `.npmrc`, cannot be read, edited
+or searched by the file tools. The list is in `src/tools/secret-files.ts`. A `bash`
+command can still open them if you approve it, so read the command first.
+
 ## Project instructions
 Put an `AGENTS.md` file in the project's root folder. Its text is added to the system
 prompt, so the agent sees it with every request.

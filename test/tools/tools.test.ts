@@ -67,6 +67,19 @@ test('search_files gives the file, line number and line', async () => {
   await assert.rejects(searchFiles.run({ text: '' }, context), /empty/);
 });
 
+test('search_files finds any of several texts', async () => {
+  await writeFile(join(context.project, 'a.ts'), 'permission\nauth\nother\nx || y\nstring | number');
+  const find = (text: string) => searchFiles.run({ text }, context);
+  assert.equal(await find('permission|auth'), 'a.ts:1: permission\na.ts:2: auth');
+  assert.equal(await find('x || y'), 'a.ts:4: x || y');
+  assert.equal(await find('string | number'), 'a.ts:5: string | number');
+  assert.equal(await find('|'), 'a.ts:4: x || y\na.ts:5: string | number');
+});
+
+test('search_files explains why a pattern finds nothing', async () => {
+  assert.match(await searchFiles.run({ text: 'validate.*call' }, context), /No matches.*exact text/);
+});
+
 test('search_files skips dependencies, binary files and links', async () => {
   await mkdir(join(context.project, 'node_modules'));
   await writeFile(join(context.project, 'node_modules/x.js'), 'private');
