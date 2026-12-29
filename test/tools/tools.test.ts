@@ -23,8 +23,9 @@ beforeEach(async () => {
 
 const contents = () => read(join(context.project, 'hello.txt'), 'utf8');
 
-test('read_file returns the file', async () => {
-  assert.equal(await readFile.run({ path: 'hello.txt' }, context), 'one two two');
+test('read_file numbers the lines and keeps their spaces', async () => {
+  await writeFile(join(context.project, 'a.js'), 'if (x) {\n  y();\n\n}\n');
+  assert.equal(await readFile.run({ path: 'a.js' }, context), '1|if (x) {\n2|  y();\n3|\n4|}');
 });
 
 test('file tools refuse paths outside the project', async () => {
@@ -51,7 +52,7 @@ test('file tools refuse links that lead outside the project', async () => {
 
 test('a file name may start with two dots', async () => {
   await writeFile(join(context.project, '..notes'), 'fine');
-  assert.equal(await readFile.run({ path: '..notes' }, context), 'fine');
+  assert.equal(await readFile.run({ path: '..notes' }, context), '1|fine');
 });
 
 test('list_files marks folders with a slash', async () => {

@@ -10,8 +10,8 @@ export const editFile = defineTool({
     'so read the file first and include enough surrounding text.',
   params: {
     path: { type: 'string', description: 'Path from the project root' },
-    old_text: { type: 'string', description: 'The exact text to replace' },
-    new_text: { type: 'string', description: 'The text to put in its place' },
+    old_text: { type: 'string', description: 'The exact text to replace, without line numbers' },
+    new_text: { type: 'string', description: 'The text to put in its place, without line numbers' },
   },
   approval: Approval.PER_TOOL,
   async run({ path, old_text, new_text }, { project }) {
