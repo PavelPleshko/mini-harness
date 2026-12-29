@@ -1,18 +1,25 @@
+import { estimateTokens, totalTokens } from '../model/tokens.ts';
 import type { Message, Model, Reply, ToolResultBlock, ToolUseBlock } from '../model/types.ts';
 import { Permissions } from '../permissions/permissions.ts';
+import { Session } from '../sessions/session.ts';
 import { truncate } from '../shared/utils/truncate.ts';
 import type { Tool } from '../tools/types.ts';
+import { SUMMARY_REQUEST, summaryMessage } from './summary.ts';
 
 const MAX_RESULT_LENGTH = 20_000;
+const SUMMARIZE_AT = 0.75;
 
 type AgentOptions = {
   project: string;
   system?: string;
   tools?: Tool[];
   maxRequests?: number;
+  session?: Session;
+  contextWindow?: number;
   onRequest?: () => void;
   onText?: (text: string) => void;
   onToolCall?: (call: ToolUseBlock) => void;
+  onSummary?: (summary: string) => void;
   permissions?: Permissions;
 };
 
@@ -26,11 +33,15 @@ export class Agent {
   #onText: (text: string) => void;
   #onToolCall: (call: ToolUseBlock) => void;
   #permissions: Permissions;
-  #messages: Message[] = [];
+  #session: Session;
+  #contextWindow: number;
+  #onSummary: (summary: string) => void;
+  #measured = { tokens: 0, messages: 0 };
 
   constructor(model: Model, options: AgentOptions) {
     const { project, system, tools = [], maxRequests = 20, permissions = new Permissions() } = options;
-    const { onRequest = () => {}, onText = () => {}, onToolCall = () => {} } = options;
+    const { onRequest = () => {}, onText = () => {}, onToolCall = () => {}, onSummary = () => {} } = options;
+    const { session = new Session(), contextWindow = Infinity } = options;
     this.#model = model;
     this.#project = project;
     this.#system = system;
@@ -40,23 +51,33 @@ export class Agent {
     this.#onText = onText;
     this.#onToolCall = onToolCall;
     this.#permissions = permissions;
+    this.#onSummary = onSummary;
+    this.#session = session;
+    this.#contextWindow = contextWindow;
   }
 
   async ask(text: string, signal?: AbortSignal): Promise<Reply> {
-    const messages: Message[] = [...this.#messages, { role: 'user', content: text }];
+    let unsaved: Message[] = [{ role: 'user', content: text }];
 
     for (let request = 1; request <= this.#maxRequests; request++) {
+      if (this.#isNearlyFull(unsaved)) {
+        await this.summarize(signal, text);
+        unsaved = [];
+      }
+      const messages = [...this.#session.messages, ...unsaved];
       this.#onRequest();
       const reply = await this.#model.send(messages, this.#tools, {
         system: this.#system,
         signal,
         onText: this.#onText,
       });
-      messages.push({ role: 'assistant', content: reply.content });
+      unsaved.push({ role: 'assistant', content: reply.content });
+      const measured = { tokens: totalTokens(reply.usage), messages: messages.length + 1 };
 
       const calls = reply.content.filter((block) => block.type === 'tool_use');
       if (calls.length === 0) {
-        this.#messages = [...messages];
+        this.#session.append(unsaved);
+        this.#measured = measured;
         return reply;
       }
       if (reply.stop_reason !== 'tool_use') {
@@ -65,11 +86,37 @@ export class Agent {
 
       const results: ToolResultBlock[] = [];
       for (const call of calls) results.push(await this.#runTool(call, signal));
-      messages.push({ role: 'user', content: results });
-      this.#messages = [...messages];
+      this.#session.append([...unsaved, { role: 'user', content: results }]);
+      this.#measured = measured;
+      unsaved = [];
       signal?.throwIfAborted();
     }
     throw new Error(`Stopped: no final answer after ${this.#maxRequests} requests`);
+  }
+
+  async summarize(signal?: AbortSignal, request?: string): Promise<void> {
+    if (this.#session.messages.length < 2) return;
+    const summary = (await this.#writeSummary(this.#tools, signal)) ?? (await this.#writeSummary([], signal));
+    if (!summary) throw new Error('The model did not write a summary');
+    this.#session.replace([summaryMessage(summary, request)]);
+    this.#measured = { tokens: 0, messages: 0 };
+    this.#onSummary(summary);
+  }
+
+  async #writeSummary(tools: Tool[], signal?: AbortSignal): Promise<string | undefined> {
+    this.#onRequest();
+    const messages = [...this.#session.messages, SUMMARY_REQUEST];
+    const reply = await this.#model.send(messages, tools, { system: this.#system, signal });
+    if (reply.stop_reason !== 'end_turn') return undefined;
+    const text = reply.content.map((block) => (block.type === 'text' ? block.text : '')).join('');
+    return text.trim() || undefined;
+  }
+
+  #isNearlyFull(unsaved: Message[]): boolean {
+    if (this.#session.messages.length < 2) return false;
+    const { tokens, messages } = this.#measured;
+    const added = [...this.#session.messages, ...unsaved].slice(messages);
+    return tokens + estimateTokens(added) > this.#contextWindow * SUMMARIZE_AT;
   }
 
   async #runTool(call: ToolUseBlock, signal?: AbortSignal): Promise<ToolResultBlock> {

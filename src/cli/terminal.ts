@@ -16,6 +16,7 @@ const ANSWERS: Record<string, Answer> = {
 
 export class Terminal {
   #readline = createInterface({ input: process.stdin, output: process.stdout, prompt: '> ' });
+  #lines = this.#readline[Symbol.asyncIterator]();
   #open = true;
   #midLine = false;
   #statusShown = false;
@@ -67,8 +68,8 @@ export class Terminal {
   }
 
   async *lines() {
-    this.#readline.prompt();
-    for await (const line of this.#readline) {
+    if (this.#open) this.#readline.prompt();
+    for await (const line of this.#lines) {
       if (line.trim()) yield line;
       if (this.#open) this.#readline.prompt();
     }
