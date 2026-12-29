@@ -9,11 +9,11 @@ type Options = {
 };
 type Result = { outcome: string; output: string };
 
-export function runCommand(command: string, options: Options): Promise<Result> {
+export function runCommand([program, ...args]: [string, ...string[]], options: Options): Promise<Result> {
   const { cwd, env, timeoutMs, maxOutput, signal: cancelled } = options;
 
   return new Promise((resolve, reject) => {
-    const child = spawn('bash', ['-c', command], {
+    const child = spawn(program, args, {
       cwd,
       env,
       detached: true,

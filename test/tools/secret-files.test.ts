@@ -15,7 +15,7 @@ beforeEach(async () => {
 });
 
 test('knows which files hold secrets', () => {
-  const secret = ['.env', '.env.local', '.ENV', 'a/.env', 'server.pem', 'a/id_rsa', '.npmrc', '.ssh/config', '.aws/credentials'];
+  const secret = ['.env', '.env.local', '.ENV', 'a/.env', 'server.pem', 'a/id_rsa', '.npmrc', '.ssh/config', '.aws/credentials', '.envrc', 'secrets.json', 'service-account.json'];
   const normal = ['.env.example', 'src/env.ts', 'keyboard.ts', 'id_rsa.pub', 'monkey.key.ts', 'README.md'];
   assert.deepEqual(secret.filter((path) => !isSecret(path)), []);
   assert.deepEqual(normal.filter(isSecret), []);

@@ -31,6 +31,7 @@ To save memory, start the server with a smaller context window:
     src/context/        the system prompt and project instructions
     src/tools/          what the agent can do, including starting subagents
     src/permissions/    what it may do without asking
+    src/sandbox/        the limits for commands
     src/cli/            the terminal: input, questions, output
     src/shared/utils/   small helpers that belong to no feature
     test/               same folders as src/
@@ -50,8 +51,12 @@ it edit real files. With an online model, the files it reads are sent to that pr
 Logs and saved chats always go to this folder, never into your project.
 
 Files that often hold secrets, such as `.env`, keys and `.npmrc`, cannot be read, edited
-or searched by the file tools. The list is in `src/tools/secret-files.ts`. A `bash`
-command can still open them if you approve it, so read the command first.
+or searched by the file tools. The list is in `src/tools/secret-files.ts`.
+
+## Sandbox
+Every `bash` command runs in the macOS sandbox, after you approve it. It has no internet,
+cannot read your other files or secret files, and can write only in the project, except
+`.git`. So run `npm install` and `git commit` yourself. On other systems `bash` is off.
 
 ## Project instructions
 Put an `AGENTS.md` file in the project's root folder. Its text is added to the system
