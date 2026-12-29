@@ -1,8 +1,12 @@
-import { readFile, writeFile } from 'node:fs/promises';
-import { insideProject } from '../tools/inside-project.ts';
-import { reverseEdit, type Edit } from './reverse-edit.ts';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
+import { writableInProject } from '../tools/inside-project.ts';
+import { reverseEdit, type Edit, type FileText } from './reverse-edit.ts';
 
-export type Plan = { path: string; changes: string[]; kept: string[]; apply: () => Promise<void> };
+export const Effect = { NOTHING: 'nothing', CHANGE: 'change', CREATE: 'create', DELETE: 'delete' } as const;
+export type Effect = (typeof Effect)[keyof typeof Effect];
+
+export type Plan = { path: string; effect: Effect; changes: string[]; kept: string[]; apply: () => Promise<void> };
 
 export class EditHistory {
   #project: string;
@@ -31,25 +35,39 @@ export class EditHistory {
     if (!edit) return undefined;
     const { path } = edit;
     const now = await this.#read(path);
+    if (now === null && edit.before !== null && edit.after !== null) throw new Error(`${path} no longer exists`);
     const { text, changes, kept } = await reverseEdit(edit, now);
 
     const apply = async () => {
       if ((await this.#read(path)) !== now) throw new Error(`${path} was changed again, so nothing was done`);
       if (text !== now) {
-        await writeFile(await insideProject(this.#project, path), text);
+        await this.#write(path, text);
         to.push({ path, before: now, after: text });
       }
       from.pop();
     };
-    return { path, changes, kept, apply };
+    return { path, effect: effectOf(now, text), changes, kept, apply };
   }
 
-  async #read(path: string): Promise<string> {
+  async #read(path: string): Promise<FileText> {
     try {
-      return await readFile(await insideProject(this.#project, path), 'utf8');
+      return await readFile(await writableInProject(this.#project, path), 'utf8');
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new Error(`${path} no longer exists`);
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
       throw error;
     }
   }
+
+  async #write(path: string, text: FileText) {
+    const file = await writableInProject(this.#project, path);
+    if (text === null) return rm(file);
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(file, text);
+  }
+}
+
+function effectOf(now: FileText, text: FileText): Effect {
+  if (text === now) return Effect.NOTHING;
+  if (now === null) return Effect.CREATE;
+  return text === null ? Effect.DELETE : Effect.CHANGE;
 }

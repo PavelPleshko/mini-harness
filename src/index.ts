@@ -12,7 +12,7 @@ import { getProviderConfig } from './model/providers.ts';
 import { Permissions } from './permissions/permissions.ts';
 import { createSession, resumeSession } from './sessions/session-files.ts';
 import { createFileLog } from './shared/utils/log.ts';
-import { EditHistory, type Plan } from './undo/edit-history.ts';
+import { EditHistory, Effect, type Plan } from './undo/edit-history.ts';
 
 const HOME = resolve(import.meta.dirname, '..');
 const ENV_FILE = join(HOME, '.env');
@@ -67,13 +67,14 @@ async function main() {
     const change = async (name: string, plan: Plan | undefined, signal: AbortSignal) => {
       if (!plan) return terminal.writeLine(`Nothing to ${name}\n`);
       terminal.writeLine(formatPlan(plan));
-      if (plan.changes.length === 0) {
+      if (plan.effect === Effect.NOTHING) {
         await plan.apply();
         return terminal.writeLine(`Nothing left to ${name} in this edit\n`);
       }
       if (!(await terminal.confirm('Apply?', signal))) return terminal.writeLine('Nothing was changed\n');
       await plan.apply();
-      agent.tell(`I used /${name} on ${plan.path}, which changed these lines:\n${plan.changes.join('\n')}`);
+      const details = plan.effect === Effect.CHANGE ? `:\n${plan.changes.join('\n')}` : '';
+      agent.tell(`I used /${name}. Effect on ${plan.path}: ${plan.effect}${details}`);
       terminal.writeLine('Done\n');
     };
     const commands: Record<string, (signal: AbortSignal) => Promise<void>> = {

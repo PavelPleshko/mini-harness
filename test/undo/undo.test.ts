@@ -4,6 +4,7 @@ import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { editFile } from '../../src/tools/edit-file.ts';
+import { writeFile as createFile } from '../../src/tools/write-file.ts';
 import { EditHistory } from '../../src/undo/edit-history.ts';
 
 let project: string;
@@ -118,4 +119,53 @@ test('text that looks like a conflict is kept as it is', async () => {
   await write(`${text}two\nmine\n`);
   await undo();
   assert.match(await read(), /^<<<<<<< mine\nx\n=======\ny\n>>>>>>> theirs\n/);
+});
+
+const create = (text: string) => createFile.run({ path: 'list.txt', text }, { project, onEdit: history.record });
+const exists = () => read().then(() => true, () => false);
+
+test('undo deletes a file the agent created, and redo creates it again', async () => {
+  await create('Milk\n');
+  assert.equal((await history.planUndo())!.effect, 'delete');
+  await undo();
+  assert.equal(await exists(), false);
+
+  assert.equal((await history.planRedo())!.effect, 'create');
+  await redo();
+  assert.equal(await read(), 'Milk\n');
+  await undo();
+  assert.equal(await exists(), false);
+});
+
+test('undo keeps your part of a file the agent created', async () => {
+  await create('Milk\nBread\nApples\n');
+  await write('Milk\nBread\nApples\nCoffee\n');
+  const plan = (await history.planUndo())!;
+  await plan.apply();
+  assert.match(await read(), /Coffee/);
+});
+
+test('an empty file can be created and undone', async () => {
+  await create('');
+  await undo();
+  assert.equal(await exists(), false);
+});
+
+test('undo has nothing to do when you already deleted the created file', async () => {
+  await write('one\n');
+  await edit('one', 'two');
+  await rm(join(project, 'list.txt'));
+  await create('new\n');
+  await rm(join(project, 'list.txt'));
+  const plan = (await history.planUndo())!;
+  assert.equal(plan.effect, 'nothing');
+  await plan.apply();
+});
+
+test('redo does not overwrite a file you made in the meantime', async () => {
+  await create('Milk\n');
+  await undo();
+  await write('mine\n');
+  await redo();
+  assert.match(await read(), /mine/);
 });

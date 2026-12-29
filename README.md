@@ -59,7 +59,7 @@ or searched by the file tools. The list is in `src/tools/secret-files.ts`.
 ## Undo
 `/undo` takes back the last edit of the agent, and `/redo` puts it back. If you changed the
 file in the meantime, your lines stay. It shows the result first and asks. It needs Git
-installed, covers only `edit_file`, not `bash`, and forgets its history when you quit.
+installed, covers `edit_file` and `write_file`, not `bash`, and forgets its history when you quit.
 
 ## Sandbox
 Every `bash` command runs in the macOS sandbox, after you approve it. It has no internet,

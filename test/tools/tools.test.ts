@@ -1,6 +1,6 @@
 import { beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile as read, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile as read, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Approval } from '../../src/permissions/permissions.ts';
@@ -9,6 +9,7 @@ import { editFile } from '../../src/tools/edit-file.ts';
 import { listFiles } from '../../src/tools/list-files.ts';
 import { readFile } from '../../src/tools/read-file.ts';
 import { searchFiles } from '../../src/tools/search-files.ts';
+import { writeFile as createFile } from '../../src/tools/write-file.ts';
 
 let parent: string;
 let context: { project: string };
@@ -127,4 +128,38 @@ test('only edits and commands need approval', () => {
     [readFile, listFiles, searchFiles, editFile, bash].map((tool) => tool.approval),
     [Approval.NOT_NEEDED, Approval.NOT_NEEDED, Approval.NOT_NEEDED, Approval.PER_TOOL, Approval.PER_INPUT],
   );
+});
+
+test('write_file creates a file and its folders', async () => {
+  await createFile.run({ path: 'src/new/a.js', text: 'let a;\n' }, context);
+  assert.equal(await read(join(context.project, 'src/new/a.js'), 'utf8'), 'let a;\n');
+});
+
+test('write_file never replaces a file', async () => {
+  await assert.rejects(createFile.run({ path: 'hello.txt', text: 'x' }, context), /already exists.*edit_file/);
+  assert.equal(await contents(), 'one two two');
+});
+
+test('write_file refuses new files outside the project, also through links', async () => {
+  await symlink(parent, join(context.project, 'up'));
+  await symlink(join(parent, 'missing.txt'), join(context.project, 'broken.txt'));
+  const create = (path: string) => createFile.run({ path, text: 'x' }, context);
+  await assert.rejects(create('../new.txt'), /outside the project/);
+  await assert.rejects(create('up/new.txt'), /outside the project/);
+  await assert.rejects(create('up/deep/er/new.txt'), /outside the project/);
+  await assert.rejects(create('broken.txt'), /already exists/);
+  assert.deepEqual((await readdir(parent)).sort(), ['project', 'secret.txt']);
+});
+
+test('files of Git and secret files cannot be written', async () => {
+  await mkdir(join(context.project, '.git/hooks'), { recursive: true });
+  await writeFile(join(context.project, '.git/config'), 'abc');
+  await symlink(join(context.project, '.git'), join(context.project, 'alias'));
+  const create = (path: string) => createFile.run({ path, text: 'x' }, context);
+  for (const path of ['.git/hooks/pre-commit', '.GIT/hooks/pre-commit', 'alias/hooks/pre-commit', 'src/.git']) {
+    await assert.rejects(create(path), /belongs to Git/, path);
+  }
+  await assert.rejects(editFile.run({ path: '.git/config', old_text: 'abc', new_text: 'x' }, context), /belongs to Git/);
+  await assert.rejects(create('.env'), /may hold secrets/);
+  await createFile.run({ path: '.gitignore', text: 'logs' }, context);
 });

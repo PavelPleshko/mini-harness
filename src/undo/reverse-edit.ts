@@ -3,23 +3,25 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-export type Edit = { path: string; before: string; after: string };
-type Reversed = { text: string; changes: string[]; kept: string[] };
+export type FileText = string | null;
+export type Edit = { path: string; before: FileText; after: FileText };
+type Reversed = { text: FileText; changes: string[]; kept: string[] };
 
 const MARKER_SIZE = 40;
 const MOST_CONFLICTS = 127;
 
-export async function reverseEdit({ before, after }: Edit, now: string): Promise<Reversed> {
+export async function reverseEdit({ before, after }: Edit, now: FileText): Promise<Reversed> {
   const folder = await mkdtemp(join(tmpdir(), 'mini-undo-'));
   try {
-    await Promise.all(Object.entries({ before, after, now }).map(([name, text]) => writeFile(join(folder, name), text)));
+    await Promise.all(Object.entries({ before, after, now }).map(([name, text]) => writeFile(join(folder, name), text ?? '')));
     const merge = ['merge-file', '-p', '-q', `--marker-size=${MARKER_SIZE}`];
     const text = await git(folder, [...merge, '--ours', 'now', 'after', 'before'], 0);
     const conflicts = await git(folder, [...merge, 'now', 'after', 'before'], MOST_CONFLICTS);
 
     await writeFile(join(folder, 'result'), text);
     const diff = await git(folder, ['diff', '--no-index', '--no-ext-diff', '--no-color', '-U0', 'now', 'result'], 1);
-    return { text, changes: changedLines(diff), kept: keptLines(conflicts) };
+    const noFile = text === '' && before === null;
+    return { text: noFile ? null : text, changes: changedLines(diff), kept: keptLines(conflicts) };
   } finally {
     await rm(folder, { recursive: true, force: true });
   }

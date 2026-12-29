@@ -1,7 +1,7 @@
 import * as fs from 'node:fs/promises';
 import { Approval } from '../permissions/permissions.ts';
 import { defineTool } from './define-tool.ts';
-import { insideProject } from './inside-project.ts';
+import { writableInProject } from './inside-project.ts';
 
 export const editFile = defineTool({
   name: 'edit_file',
@@ -17,7 +17,7 @@ export const editFile = defineTool({
   async run({ path, old_text, new_text }, { project, onEdit }) {
     if (old_text === '') throw new Error('old_text must not be empty');
 
-    const file = await insideProject(project, path);
+    const file = await writableInProject(project, path);
     const before = await fs.readFile(file, 'utf8');
     const matches = before.split(old_text).length - 1;
     if (matches !== 1) throw new Error(`old_text was found ${matches} times in ${path}, expected 1`);
