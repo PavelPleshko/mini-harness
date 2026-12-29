@@ -6,7 +6,11 @@ async function main() {
   if (!prompt) throw new Error('Usage: npm start -- "your question"');
 
   const { file, log } = createFileLog('logs');
-  const model = createModel({ apiKey: process.env.OPENROUTER_API_KEY, log });
+  const model = createModel({
+    provider: process.env.PROVIDER,
+    apiKey: process.env.OPENROUTER_API_KEY,
+    log,
+  });
 
   const reply = await model.send([{ role: 'user', content: prompt }]);
 

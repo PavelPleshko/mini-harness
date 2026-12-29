@@ -1,28 +1,50 @@
 // The only file that knows which model provider we talk to.
-// OpenRouter serves many models and accepts the Anthropic Messages format.
+// Both providers accept the Anthropic Messages format, so only these settings differ.
 
-const URL = 'https://openrouter.ai/api/v1/messages';
-const MODEL = 'recursive/flint-v1.1:free';
+const PROVIDERS = {
+  ollama: {
+    url: 'http://localhost:11434/v1/messages',
+    model: 'qwen3.5:9b',
+    needsKey: false,
+    hint: 'Is it running? Start it with "ollama serve".',
+  },
+  openrouter: {
+    url: 'https://openrouter.ai/api/v1/messages',
+    model: 'recursive/flint-v1.1:free',
+    needsKey: true,
+    hint: 'Check your internet connection.',
+  },
+};
 const MAX_TOKENS = 16000;
 
-export function createModel({ apiKey, fetch = globalThis.fetch, log = () => {} }) {
-  if (!apiKey) {
+export function createModel({
+  provider = 'ollama',
+  apiKey,
+  fetch = globalThis.fetch,
+  log = () => {},
+} = {}) {
+  const settings = PROVIDERS[provider];
+  if (!settings) {
+    throw new Error(`Unknown provider "${provider}". Use one of: ${Object.keys(PROVIDERS).join(', ')}`);
+  }
+  if (settings.needsKey && !apiKey) {
     throw new Error('OPENROUTER_API_KEY is not set. Copy .env.example to .env and add your key.');
   }
 
   // Takes the conversation so far, returns the model's next message.
   async function send(messages) {
-    const body = { model: MODEL, max_tokens: MAX_TOKENS, messages };
+    const body = { model: settings.model, max_tokens: MAX_TOKENS, messages };
     log({ kind: 'request', body });
 
-    const response = await fetch(URL, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify(body),
-    });
+    const headers = { 'content-type': 'application/json' };
+    if (settings.needsKey) headers.authorization = `Bearer ${apiKey}`;
+
+    let response;
+    try {
+      response = await fetch(settings.url, { method: 'POST', headers, body: JSON.stringify(body) });
+    } catch (cause) {
+      throw new Error(`Cannot reach ${provider}. ${settings.hint}`, { cause });
+    }
 
     // Read as text first: a proxy or gateway may answer with HTML, not JSON.
     const text = await response.text();

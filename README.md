@@ -3,11 +3,24 @@
 A small coding agent for the terminal, built step by step to learn how one works.
 Node 24 or later, no npm dependencies.
 
-    cp .env.example .env     # then put your OpenRouter key in .env
+Install [Ollama](https://ollama.com) and get the model once (6.6 GB):
+
+    brew install ollama
+    ollama serve               # leave running in its own terminal
+    ollama pull qwen3.5:9b
+
+Then:
+
     npm start -- "Hello"
     npm test
 
-The default model is free on OpenRouter (50 requests a day). Free providers may keep
-or train on what you send, so use it only with code you are happy to share.
+To save memory, start the server with a smaller context window:
+
+    OLLAMA_CONTEXT_LENGTH=32768 OLLAMA_FLASH_ATTENTION=1 OLLAMA_KV_CACHE_TYPE=q8_0 ollama serve
+
+## Online backup
+Copy `.env.example` to `.env`, add an OpenRouter key, and run with
+`PROVIDER=openrouter npm start -- "Hello"`. It is free for 50 requests a day. Free
+providers may keep or train on what you send, so use only code you can share.
 
 Each step has a git tag (`step-01`, ...) and a note in `notes/`.
