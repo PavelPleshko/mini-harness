@@ -42,7 +42,7 @@ test('runs the real agent and counts its work', options, async () => {
 test('saying "done" without doing it fails', options, async () => {
   const { passed, reason } = await run(scripted({ type: 'text', text: 'Done' }));
   assert.equal(passed, false);
-  assert.notEqual(reason, '');
+  assert.match(reason, /^expected "Hello, Ada!", got "Error \[ERR_MODULE_NOT_FOUND\]: Cannot find module/);
 });
 
 test('stops when the model cannot be reached, instead of counting a failure', async () => {

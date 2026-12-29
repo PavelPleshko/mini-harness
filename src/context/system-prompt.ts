@@ -10,7 +10,9 @@ export async function createSystemPrompt(project: string): Promise<string> {
 
 - Look at the files before you answer or change anything. Do not guess.
 - Do only what was asked, with the smallest change that works.
+- Before you write new code, look at a nearby file and follow its style.
 - After an edit, run the project's tests if it has any.
+- If no test covers new code, run it yourself with a few inputs, including unusual ones. "0 tests" does not mean it works.
 - If the user declines a tool call, do not try another way to do the same thing. Stop and ask.
 - Keep answers short. Say what you did and what you checked.`;
 

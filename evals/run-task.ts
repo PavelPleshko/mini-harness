@@ -53,9 +53,14 @@ export async function findProblem(task: EvalTask, project: string, answer: strin
     await task.check({ answer, files, run: (script) => runScript(script, project) });
     return '';
   } catch (error) {
-    if (error instanceof AssertionError) return error.message.replace(/\s+/g, ' ').slice(0, 200);
+    if (error instanceof AssertionError) return explain(error);
     throw error;
   }
+}
+
+function explain({ generatedMessage, message, expected, actual }: AssertionError): string {
+  const text = generatedMessage ? `expected ${expected instanceof RegExp ? expected : JSON.stringify(expected)}, got ${JSON.stringify(actual)}` : message;
+  return text.replace(/\s+/g, ' ').slice(0, 200);
 }
 
 export async function inTemporaryProject<T>(files: Files, work: (project: string) => Promise<T>): Promise<T> {
@@ -86,5 +91,6 @@ async function readFiles(project: string): Promise<Files> {
 async function runScript(script: string, project: string): Promise<string> {
   const quoted = `'${script.replaceAll("'", `'\\''`)}'`;
   const output = await bash.run({ command: `node --input-type=module -e ${quoted}` }, { project });
-  return output.replace(/^exit code 0\n/, '').trimEnd();
+  if (!output.startsWith('exit code 0\n')) return output.match(/^\w*Error( \[\w+\])?: .*/m)?.[0] ?? output;
+  return output.replace('exit code 0\n', '').trimEnd();
 }
