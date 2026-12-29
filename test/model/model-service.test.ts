@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { ModelService, textOf } from '../../src/model/model-service.ts';
 import { Provider, getProviderConfig } from '../../src/model/providers.ts';
 import type { Message, Reply } from '../../src/model/types.ts';
+import { Approval } from '../../src/permissions/permissions.ts';
 import type { LogEntry } from '../../src/shared/utils/log.ts';
 
 const openrouter = getProviderConfig(Provider.OPENROUTER);
@@ -101,7 +102,7 @@ test('textOf keeps only the text blocks', () => {
 test('describes the tools to the model, without their code', async () => {
   const { fetch, calls } = fakeFetch(200, reply);
   const description = { name: 'noop', description: 'Does nothing', input_schema: { type: 'object' } };
-  await new ModelService({ config: ollama, fetch }).send(messages, [{ ...description, needsApproval: false, run: async () => '' }]);
+  await new ModelService({ config: ollama, fetch }).send(messages, [{ ...description, approval: Approval.NOT_NEEDED, run: async () => '' }]);
 
   assert.deepEqual(calls[0]?.body.tools, [description]);
 });

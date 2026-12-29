@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { Approval } from '../../src/permissions/permissions.ts';
 import { defineTool } from '../../src/tools/define-tool.ts';
 
 const context = { project: '/project' };
@@ -12,6 +13,7 @@ const repeat = defineTool({
   name: 'repeat',
   description: 'Repeats a word',
   params,
+  approval: Approval.NOT_NEEDED,
   run: async ({ word, times }) => word.repeat(times),
 });
 
@@ -31,8 +33,4 @@ test('rejects missing or wrong input before running', async () => {
   await assert.rejects(repeat.run({ word: 'ha' }, context), /"times" must be a number/);
   await assert.rejects(repeat.run({ word: 5, times: 1 }, context), /"word" must be a string/);
   await assert.rejects(repeat.run(null, context), /"word" must be a string/);
-});
-
-test('needs no approval unless the config says so', () => {
-  assert.equal(repeat.needsApproval, false);
 });

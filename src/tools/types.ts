@@ -1,9 +1,11 @@
+import type { Approval } from '../permissions/permissions.ts';
+
 export type ToolContext = { project: string };
 
 export interface Tool {
   name: string;
   description: string;
   input_schema: object;
-  needsApproval: boolean;
+  approval: Approval;
   run(input: unknown, context: ToolContext): Promise<string>;
 }

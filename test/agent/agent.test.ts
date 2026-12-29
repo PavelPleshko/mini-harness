@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Agent } from '../../src/agent/agent.ts';
 import type { Message, Model, Reply } from '../../src/model/types.ts';
+import { Answer, Approval, Permissions } from '../../src/permissions/permissions.ts';
 import { defineTool } from '../../src/tools/define-tool.ts';
 
 const project = '/project';
@@ -30,6 +31,7 @@ const shout = defineTool({
   name: 'shout',
   description: 'Upper-cases text',
   params: { text: { type: 'string', description: 'What to shout' } },
+  approval: Approval.NOT_NEEDED,
   run: async ({ text }) => text.toUpperCase(),
 });
 
@@ -136,23 +138,24 @@ test('does not run a tool call that was cut off', async () => {
 });
 
 test('runs a risky tool only when the user approves', async () => {
-  for (const approved of [true, false]) {
+  for (const answer of [Answer.YES, Answer.NO]) {
     let ran = false;
     const erase = defineTool({
       name: 'erase',
       description: 'Erases everything',
       params: {},
-      needsApproval: true,
+      approval: Approval.PER_TOOL,
       run: async () => {
         ran = true;
         return 'erased';
       },
     });
     const { model, sent } = scriptedModel([callTools(['a', 'erase', {}]), replyWith('ok')]);
-    await new Agent(model, { project, tools: [erase], approve: async () => approved }).ask('go');
+    const permissions = new Permissions(async () => answer);
+    await new Agent(model, { project, tools: [erase], permissions }).ask('go');
 
-    assert.equal(ran, approved);
-    const expected = approved
+    assert.equal(ran, answer === Answer.YES);
+    const expected = ran
       ? { content: 'erased' }
       : { content: 'The user declined this tool call', is_error: true };
     assert.deepEqual(sent[1]?.at(-1)?.content, [{ type: 'tool_result', tool_use_id: 'a', ...expected }]);
@@ -160,9 +163,19 @@ test('runs a risky tool only when the user approves', async () => {
 });
 
 test('declines risky tools when nobody can be asked', async () => {
-  const risky = { ...shout, needsApproval: true };
+  const risky = { ...shout, approval: Approval.PER_TOOL };
   const { model, sent } = scriptedModel([callTools(['a', 'shout', { text: 'x' }]), replyWith('ok')]);
   await new Agent(model, { project, tools: [risky] }).ask('go');
 
   assert.match(JSON.stringify(sent[1]), /declined/);
+});
+
+test('shortens very long tool results', async () => {
+  const text = 'x'.repeat(50_000);
+  const { model, sent } = scriptedModel([callTools(['a', 'shout', { text }]), replyWith('ok')]);
+  await new Agent(model, { project, tools: [shout] }).ask('go');
+
+  const results = JSON.stringify(sent[1]?.at(-1)?.content);
+  assert.ok(results.length < 21_000);
+  assert.match(results, /30000 characters left out/);
 });

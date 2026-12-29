@@ -1,4 +1,5 @@
 import * as fs from 'node:fs/promises';
+import { Approval } from '../permissions/permissions.ts';
 import { defineTool } from './define-tool.ts';
 import { insideProject } from './inside-project.ts';
 
@@ -12,11 +13,11 @@ export const editFile = defineTool({
     old_text: { type: 'string', description: 'The exact text to replace' },
     new_text: { type: 'string', description: 'The text to put in its place' },
   },
-  needsApproval: true,
+  approval: Approval.PER_TOOL,
   async run({ path, old_text, new_text }, { project }) {
     if (old_text === '') throw new Error('old_text must not be empty');
 
-    const file = insideProject(project, path);
+    const file = await insideProject(project, path);
     const before = await fs.readFile(file, 'utf8');
     const matches = before.split(old_text).length - 1;
     if (matches !== 1) throw new Error(`old_text was found ${matches} times in ${path}, expected 1`);

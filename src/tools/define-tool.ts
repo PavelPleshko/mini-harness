@@ -1,3 +1,4 @@
+import type { Approval } from '../permissions/permissions.ts';
 import type { Tool, ToolContext } from './types.ts';
 
 type ParamTypes = { string: string; number: number; boolean: boolean };
@@ -8,16 +9,16 @@ type ToolConfig<P extends Params> = {
   name: string;
   description: string;
   params: P;
-  needsApproval?: boolean;
+  approval: Approval;
   run(input: InputOf<P>, context: ToolContext): Promise<string>;
 };
 
 export function defineTool<P extends Params>(config: ToolConfig<P>): Tool {
-  const { name, description, params, needsApproval = false } = config;
+  const { name, description, params, approval } = config;
   return {
     name,
     description,
-    needsApproval,
+    approval,
     input_schema: { type: 'object', properties: params, required: Object.keys(params) },
     async run(input, context) {
       return config.run(checkInput(params, input), context);

@@ -1,4 +1,5 @@
 import * as fs from 'node:fs/promises';
+import { Approval } from '../permissions/permissions.ts';
 import { defineTool } from './define-tool.ts';
 import { insideProject } from './inside-project.ts';
 
@@ -8,8 +9,9 @@ export const listFiles = defineTool({
   params: {
     path: { type: 'string', description: 'Folder path from the project root. Use "." for the root.' },
   },
+  approval: Approval.NOT_NEEDED,
   async run({ path }, { project }) {
-    const entries = await fs.readdir(insideProject(project, path), { withFileTypes: true });
+    const entries = await fs.readdir(await insideProject(project, path), { withFileTypes: true });
     return entries
       .map((entry) => (entry.isDirectory() ? `${entry.name}/` : entry.name))
       .sort()

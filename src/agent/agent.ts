@@ -1,12 +1,16 @@
 import type { Message, Model, Reply, ToolResultBlock, ToolUseBlock } from '../model/types.ts';
+import { Permissions } from '../permissions/permissions.ts';
+import { truncate } from '../shared/utils/truncate.ts';
 import type { Tool } from '../tools/types.ts';
+
+const MAX_RESULT_LENGTH = 20_000;
 
 type AgentOptions = {
   project: string;
   tools?: Tool[];
   maxRequests?: number;
   onToolCall?: (call: ToolUseBlock) => void;
-  approve?: (call: ToolUseBlock) => Promise<boolean>;
+  permissions?: Permissions;
 };
 
 export class Agent {
@@ -15,18 +19,18 @@ export class Agent {
   #tools: Tool[];
   #maxRequests: number;
   #onToolCall: (call: ToolUseBlock) => void;
-  #approve: (call: ToolUseBlock) => Promise<boolean>;
+  #permissions: Permissions;
   #messages: Message[] = [];
 
   constructor(model: Model, options: AgentOptions) {
     const { project, tools = [], maxRequests = 20 } = options;
-    const { onToolCall = () => {}, approve = async () => false } = options;
+    const { onToolCall = () => {}, permissions = new Permissions() } = options;
     this.#model = model;
     this.#project = project;
     this.#tools = tools;
     this.#maxRequests = maxRequests;
     this.#onToolCall = onToolCall;
-    this.#approve = approve;
+    this.#permissions = permissions;
   }
 
   async ask(text: string): Promise<Reply> {
@@ -58,10 +62,11 @@ export class Agent {
     try {
       const tool = this.#tools.find((candidate) => candidate.name === call.name);
       if (!tool) throw new Error(`Unknown tool "${call.name}"`);
-      if (tool.needsApproval && !(await this.#approve(call))) {
+      if (!(await this.#permissions.allows(tool, call.input))) {
         throw new Error('The user declined this tool call');
       }
-      return { ...result, content: await tool.run(call.input, { project: this.#project }) };
+      const output = await tool.run(call.input, { project: this.#project });
+      return { ...result, content: truncate(output, MAX_RESULT_LENGTH) };
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       return { ...result, content: reason, is_error: true };

@@ -1,11 +1,17 @@
-import { isAbsolute, relative, resolve } from 'node:path';
+import { realpath } from 'node:fs/promises';
+import { isAbsolute, relative, resolve, sep } from 'node:path';
 
-// Does not follow symbolic links yet.
-export function insideProject(project: string, path: string): string {
-  const full = resolve(project, path);
-  const fromProject = relative(project, full);
-  if (fromProject.startsWith('..') || isAbsolute(fromProject)) {
-    throw new Error(`"${path}" is outside the project`);
+export async function insideProject(project: string, path: string): Promise<string> {
+  const root = await realpath(project);
+  const requested = resolve(root, path);
+  if (isInside(root, requested)) {
+    const actual = await realpath(requested);
+    if (isInside(root, actual)) return actual;
   }
-  return full;
+  throw new Error(`"${path}" is outside the project`);
+}
+
+function isInside(folder: string, path: string): boolean {
+  const steps = relative(folder, path);
+  return steps !== '..' && !steps.startsWith(`..${sep}`) && !isAbsolute(steps);
 }

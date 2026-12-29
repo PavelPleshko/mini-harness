@@ -1,8 +1,9 @@
 import { beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile as read, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile as read, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Approval } from '../../src/permissions/permissions.ts';
 import { bash } from '../../src/tools/bash.ts';
 import { editFile } from '../../src/tools/edit-file.ts';
 import { listFiles } from '../../src/tools/list-files.ts';
@@ -32,6 +33,24 @@ test('file tools refuse paths outside the project', async () => {
   await assert.rejects(readFile.run({ path: join(parent, 'secret.txt') }, context), outside);
   await assert.rejects(listFiles.run({ path: '..' }, context), outside);
   await assert.rejects(editFile.run(edit, context), outside);
+});
+
+test('file tools refuse links that lead outside the project', async () => {
+  await symlink(join(parent, 'secret.txt'), join(context.project, 'link.txt'));
+  await symlink(parent, join(context.project, 'up'));
+  const outside = /outside the project/;
+  await assert.rejects(readFile.run({ path: 'link.txt' }, context), outside);
+  await assert.rejects(readFile.run({ path: 'up/secret.txt' }, context), outside);
+  await assert.rejects(listFiles.run({ path: 'up' }, context), outside);
+  await assert.rejects(
+    editFile.run({ path: 'link.txt', old_text: 'private', new_text: 'x' }, context),
+    outside,
+  );
+});
+
+test('a file name may start with two dots', async () => {
+  await writeFile(join(context.project, '..notes'), 'fine');
+  assert.equal(await readFile.run({ path: '..notes' }, context), 'fine');
 });
 
 test('list_files marks folders with a slash', async () => {
@@ -65,7 +84,7 @@ test('bash does not pass on the API key', async () => {
 
 test('only edits and commands need approval', () => {
   assert.deepEqual(
-    [readFile, listFiles, editFile, bash].map((tool) => tool.needsApproval),
-    [false, false, true, true],
+    [readFile, listFiles, editFile, bash].map((tool) => tool.approval),
+    [Approval.NOT_NEEDED, Approval.NOT_NEEDED, Approval.PER_TOOL, Approval.PER_INPUT],
   );
 });

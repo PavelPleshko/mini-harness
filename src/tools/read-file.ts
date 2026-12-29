@@ -1,4 +1,5 @@
 import * as fs from 'node:fs/promises';
+import { Approval } from '../permissions/permissions.ts';
 import { defineTool } from './define-tool.ts';
 import { insideProject } from './inside-project.ts';
 
@@ -8,5 +9,6 @@ export const readFile = defineTool({
   params: {
     path: { type: 'string', description: 'Path from the project root, such as src/cart.js' },
   },
-  run: ({ path }, { project }) => fs.readFile(insideProject(project, path), 'utf8'),
+  approval: Approval.NOT_NEEDED,
+  run: async ({ path }, { project }) => fs.readFile(await insideProject(project, path), 'utf8'),
 });

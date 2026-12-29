@@ -27,6 +27,8 @@ To save memory, start the server with a smaller context window:
     src/agent/          the agent loop
     src/model/          talking to a model: service, providers, message types
     src/tools/          what the agent can do
+    src/permissions/    what it may do without asking
+    src/cli/            the terminal: input, questions, output
     src/shared/utils/   small helpers that belong to no feature
     test/               same folders as src/
     sample/             a practice project for the agent

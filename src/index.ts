@@ -4,6 +4,7 @@ import { formatCall } from './cli/format-call.ts';
 import { Terminal } from './cli/terminal.ts';
 import { ModelService, textOf } from './model/model-service.ts';
 import { getProviderConfig } from './model/providers.ts';
+import { Permissions } from './permissions/permissions.ts';
 import { createFileLog } from './shared/utils/log.ts';
 import { tools } from './tools/index.ts';
 
@@ -19,7 +20,7 @@ async function main() {
     project,
     tools,
     onToolCall: (call) => console.log(formatCall(call)),
-    approve: () => terminal.confirm('  Allow this?'),
+    permissions: new Permissions(terminal.askPermission),
   });
 
   try {
