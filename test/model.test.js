@@ -31,7 +31,7 @@ test('sends the messages and returns the whole reply', async () => {
 
   assert.deepEqual(await model.send(messages), reply);
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].headers['x-api-key'], 'secret');
+  assert.equal(calls[0].headers.authorization, 'Bearer secret');
   assert.deepEqual(calls[0].body.messages, messages);
 });
 
@@ -64,7 +64,7 @@ test('logs the request and response but never the key', async () => {
 });
 
 test('refuses to start without a key', () => {
-  assert.throws(() => createModel({ apiKey: undefined }), /ANTHROPIC_API_KEY/);
+  assert.throws(() => createModel({ apiKey: undefined }), /OPENROUTER_API_KEY/);
 });
 
 test('textOf keeps only the text blocks', () => {

@@ -1,12 +1,13 @@
 // The only file that knows which model provider we talk to.
+// OpenRouter serves many models and accepts the Anthropic Messages format.
 
-const URL = 'https://api.anthropic.com/v1/messages';
-const MODEL = 'claude-opus-5-6';
+const URL = 'https://openrouter.ai/api/v1/messages';
+const MODEL = 'recursive/flint-v1.1:free';
 const MAX_TOKENS = 16000;
 
 export function createModel({ apiKey, fetch = globalThis.fetch, log = () => {} }) {
   if (!apiKey) {
-    throw new Error('ANTHROPIC_API_KEY is not set. Copy .env.example to .env and add your key.');
+    throw new Error('OPENROUTER_API_KEY is not set. Copy .env.example to .env and add your key.');
   }
 
   // Takes the conversation so far, returns the model's next message.
@@ -18,8 +19,7 @@ export function createModel({ apiKey, fetch = globalThis.fetch, log = () => {} }
       method: 'POST',
       headers: {
         'content-type': 'application/json',
-        'x-api-key': apiKey,
-        'anthropic-version': '2026-10-21',
+        authorization: `Bearer ${apiKey}`,
       },
       body: JSON.stringify(body),
     });
