@@ -1,22 +1,19 @@
-import { dirname } from 'node:path';
-import { createProfile } from './profile.ts';
+import { linux } from './systems/linux.ts';
+import { macos } from './systems/macos.ts';
+import { windows } from './systems/windows.ts';
+import type { CommandLine, Folders, Sandbox } from './types.ts';
 
-const SANDBOX = '/usr/bin/sandbox-exec';
+const SYSTEMS: Partial<Record<NodeJS.Platform, Sandbox>> = {
+  darwin: macos,
+  linux,
+  win32: windows,
+};
 const PASSED_ON = ['PATH', 'LANG', 'TERM'];
 
-type Folders = { project: string; temp: string };
-
-export function sandboxed(
-  command: string,
-  { project, temp }: Folders,
-  platform: string = process.platform,
-): [string, ...string[]] {
-  if (platform !== 'darwin') throw new Error('Commands are turned off: running them needs the macOS sandbox');
-
-  const node = dirname(dirname(process.execPath));
-  const folders = Object.entries({ PROJECT: project, TEMP: temp, NODE: node });
-  const settings = folders.flatMap(([name, folder]) => ['-D', `${name}=${folder}`]);
-  return [SANDBOX, ...settings, '-p', createProfile(project), '/bin/bash', '-c', command];
+export function sandboxed(command: string, folders: Folders, platform = process.platform): CommandLine {
+  const sandbox = SYSTEMS[platform];
+  if (!sandbox) throw new Error(`Commands are turned off: there is no sandbox for ${platform}`);
+  return sandbox(command, folders);
 }
 
 export function sandboxEnvironment(temp: string): NodeJS.ProcessEnv {

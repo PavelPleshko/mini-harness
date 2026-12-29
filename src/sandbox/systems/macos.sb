@@ -1,0 +1,40 @@
+(version 1)
+(allow default)
+
+; no internet, and no contact with other programs
+(deny network*)
+(deny mach-lookup)
+(deny mach-register)
+(deny appleevent-send)
+(deny job-creation)
+(deny signal)
+(allow signal (target same-sandbox))
+(deny process-info*)
+(allow process-info* (target same-sandbox))
+
+; read only this project, not other personal files
+(deny file-read-data
+  (subpath "/Users")
+  (subpath "/Volumes")
+  (subpath "/private/tmp")
+  (subpath "/private/var/folders"))
+(allow file-read-data
+  (subpath (param "PROJECT"))
+  (subpath (param "TEMP"))
+  (subpath (param "NODE")))
+
+; write only in this project, but not in .git
+(deny file-write*)
+(allow file-write*
+  (subpath (param "PROJECT"))
+  (subpath (param "TEMP"))
+  (literal "/dev/null"))
+(deny file-write* (regex (param "GIT_FOLDER")))
+
+; never touch secret files
+(deny file-read-data file-write*
+  (regex (param "SECRET_NAMES"))
+  (regex (param "SECRET_BEGINNINGS"))
+  (regex (param "SECRET_ENDINGS")))
+(allow file-read-data file-write* (regex (param "SECRET_EXAMPLES")))
+(deny file-read-data file-write* (regex (param "SECRET_FOLDERS")))

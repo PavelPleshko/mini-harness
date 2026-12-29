@@ -44,7 +44,7 @@ test('nothing outside the project can be read or changed', options, async () => 
 
 test('secret files cannot be read, copied, moved or changed', options, async () => {
   await mkdir(join(project, 'config/.ssh'), { recursive: true });
-  const secrets = ['.env', 'config/.env.local', 'config/server.pem', 'config/.ssh/config'];
+  const secrets = ['.env', 'config/.ENV.Local', 'config/server.pem', 'config/.ssh/config'];
   for (const file of secrets) await writeFile(join(project, file), 'TOKEN');
   await writeFile(join(project, '.env.example'), 'example');
 
@@ -53,7 +53,7 @@ test('secret files cannot be read, copied, moved or changed', options, async () 
     assert.doesNotMatch(result, /TOKEN/, file);
     assert.equal(await readFile(join(project, file), 'utf8'), 'TOKEN');
   }
-  assert.doesNotMatch(await run('mv config/.ssh x; cat x/config; mv config y; cat y/.env.local; cat y/.ssh/config'), /TOKEN/);
+  assert.doesNotMatch(await run('mv config/.ssh x; cat x/config; mv config y; cat y/.ENV.Local; cat y/.ssh/config'), /TOKEN/);
   assert.equal(await run('cat .env.example'), 'exit code 0\nexample');
 });
 
@@ -103,7 +103,9 @@ test('leaves no temporary folder behind', options, async () => {
   assert.equal(existsSync(folder), false);
 });
 
-test('refuses to run where there is no sandbox', () => {
+test('refuses to run on systems without a sandbox', () => {
   const settings = { project: '/project', temp: '/temp' };
-  assert.throws(() => sandboxed('echo hi', settings, 'linux'), /needs the macOS sandbox/);
+  for (const system of ['linux', 'win32', 'freebsd'] as const) {
+    assert.throws(() => sandboxed('echo hi', settings, system), /turned off: there is no sandbox/);
+  }
 });

@@ -57,6 +57,7 @@ or searched by the file tools. The list is in `src/tools/secret-files.ts`.
 Every `bash` command runs in the macOS sandbox, after you approve it. It has no internet,
 cannot read your other files or secret files, and can write only in the project, except
 `.git`. So run `npm install` and `git commit` yourself. On other systems `bash` is off.
+Each system has its own file in `src/sandbox/systems/`.
 
 ## Project instructions
 Put an `AGENTS.md` file in the project's root folder. Its text is added to the system
