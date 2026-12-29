@@ -21,6 +21,16 @@ To save memory, start the server with a smaller context window:
 
     OLLAMA_CONTEXT_LENGTH=32768 OLLAMA_FLASH_ATTENTION=1 OLLAMA_KV_CACHE_TYPE=q8_0 ollama serve
 
+## Layout
+
+    src/index.ts        the terminal app: connects everything below
+    src/agent/          the agent loop
+    src/model/          talking to a model: service, providers, message types
+    src/tools/          what the agent can do
+    src/shared/utils/   small helpers that belong to no feature
+    test/               same folders as src/
+    sample/             a practice project for the agent
+
 ## Which files it can see
 The agent works on the practice project in `sample/`, which has a bug on purpose. Set
 `PROJECT=/path/to/project` to use another folder. With an online model, the files it

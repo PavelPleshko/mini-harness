@@ -1,5 +1,10 @@
 import { appendFileSync, mkdirSync } from 'node:fs';
-import type { Log } from './types.ts';
+
+export type LogEntry =
+  | { kind: 'request'; body: unknown }
+  | { kind: 'response'; status: number; body: unknown };
+
+export type Log = (entry: LogEntry) => void;
 
 // Appends one JSON object per line, so the file can be read while we run.
 export function createFileLog(directory: string): { file: string; log: Log } {

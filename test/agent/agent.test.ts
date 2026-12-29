@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Agent } from '../src/agent.ts';
-import type { Message, Model, Reply, Tool } from '../src/types.ts';
+import { Agent } from '../../src/agent/agent.ts';
+import type { Message, Model, Reply } from '../../src/model/types.ts';
+import type { Tool } from '../../src/tools/types.ts';
 
 function replyWith(text: string): Reply {
   return {

@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ModelService, textOf } from '../src/model.ts';
-import { Provider, getProviderConfig } from '../src/providers.ts';
-import type { LogEntry, Message, Reply } from '../src/types.ts';
+import { ModelService, textOf } from '../../src/model/model-service.ts';
+import { Provider, getProviderConfig } from '../../src/model/providers.ts';
+import type { Message, Reply } from '../../src/model/types.ts';
+import type { LogEntry } from '../../src/shared/utils/log.ts';
 
 const openrouter = getProviderConfig(Provider.OPENROUTER);
 const ollama = getProviderConfig(Provider.OLLAMA);

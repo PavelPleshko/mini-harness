@@ -1,5 +1,7 @@
 // The shape of a conversation, as the Anthropic Messages format defines it.
 
+import type { Tool } from '../tools/types.ts';
+
 export type TextBlock = { type: 'text'; text: string };
 export type ThinkingBlock = { type: 'thinking'; thinking: string; signature?: string };
 
@@ -28,21 +30,7 @@ export type Reply = {
   usage: { input_tokens: number; output_tokens: number };
 };
 
-// What the model sees is the name, description and input_schema. Only we see run().
-export interface Tool {
-  name: string;
-  description: string;
-  input_schema: object;
-  run(input: unknown): Promise<string>;
-}
-
 // Anything that can answer a conversation: the real service, or a fake one in tests.
 export interface Model {
   send(messages: Message[], tools?: Tool[]): Promise<Reply>;
 }
-
-export type LogEntry =
-  | { kind: 'request'; body: unknown }
-  | { kind: 'response'; status: number; body: unknown };
-
-export type Log = (entry: LogEntry) => void;

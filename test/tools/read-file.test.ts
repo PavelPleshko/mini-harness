@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createReadFile } from '../src/tools/read-file.ts';
+import { createReadFile } from '../../src/tools/read-file.ts';
 
 const parent = await mkdtemp(join(tmpdir(), 'mini-harness-'));
 const root = join(parent, 'project');

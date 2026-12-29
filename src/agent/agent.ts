@@ -1,6 +1,7 @@
 // The agent loop: ask the model, run the tools it wants, tell it the results, repeat.
 
-import type { Message, Model, Reply, Tool, ToolResultBlock, ToolUseBlock } from './types.ts';
+import type { Message, Model, Reply, ToolResultBlock, ToolUseBlock } from '../model/types.ts';
+import type { Tool } from '../tools/types.ts';
 
 type AgentOptions = {
   tools?: Tool[];

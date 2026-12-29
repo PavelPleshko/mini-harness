@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { isAbsolute, relative, resolve } from 'node:path';
-import type { Tool } from '../types.ts';
+import type { Tool } from './types.ts';
 
 export function createReadFile(root: string): Tool {
   return {

@@ -1,9 +1,9 @@
 import { createInterface } from 'node:readline/promises';
 import { resolve } from 'node:path';
-import { Agent } from './agent.ts';
-import { ModelService, textOf } from './model.ts';
-import { getProviderConfig } from './providers.ts';
-import { createFileLog } from './log.ts';
+import { Agent } from './agent/agent.ts';
+import { ModelService, textOf } from './model/model-service.ts';
+import { getProviderConfig } from './model/providers.ts';
+import { createFileLog } from './shared/utils/log.ts';
 import { createReadFile } from './tools/read-file.ts';
 
 async function main() {

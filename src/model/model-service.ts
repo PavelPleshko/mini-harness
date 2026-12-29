@@ -1,8 +1,10 @@
 // Sends conversations to a model. Which model, and where, comes from providers.ts.
 
-import { parseJson } from './json.ts';
+import { parseJson } from '../shared/utils/json.ts';
 import type { ProviderConfig } from './providers.ts';
-import type { Log, Message, Model, Reply, Tool } from './types.ts';
+import type { Log } from '../shared/utils/log.ts';
+import type { Tool } from '../tools/types.ts';
+import type { Message, Model, Reply } from './types.ts';
 
 const MAX_TOKENS = 16000;
 
