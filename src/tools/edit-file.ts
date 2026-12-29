@@ -14,7 +14,7 @@ export const editFile = defineTool({
     new_text: { type: 'string', description: 'The text to put in its place, without line numbers' },
   },
   approval: Approval.PER_TOOL,
-  async run({ path, old_text, new_text }, { project }) {
+  async run({ path, old_text, new_text }, { project, onEdit }) {
     if (old_text === '') throw new Error('old_text must not be empty');
 
     const file = await insideProject(project, path);
@@ -22,7 +22,9 @@ export const editFile = defineTool({
     const matches = before.split(old_text).length - 1;
     if (matches !== 1) throw new Error(`old_text was found ${matches} times in ${path}, expected 1`);
 
-    await fs.writeFile(file, before.replace(old_text, () => new_text));
+    const after = before.replace(old_text, () => new_text);
+    await fs.writeFile(file, after);
+    onEdit?.({ path, before, after });
     return `Edited ${path}`;
   },
 });

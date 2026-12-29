@@ -33,6 +33,7 @@ To save memory, start the server with a smaller context window:
     src/tools/          what the agent can do, including starting subagents
     src/permissions/    what it may do without asking
     src/sandbox/        the limits for commands
+    src/undo/           taking back edits
     src/cli/            the terminal: input, questions, output
     src/shared/utils/   small helpers that belong to no feature
     test/               same folders as src/
@@ -54,6 +55,11 @@ Logs and saved chats always go to this folder, never into your project.
 
 Files that often hold secrets, such as `.env`, keys and `.npmrc`, cannot be read, edited
 or searched by the file tools. The list is in `src/tools/secret-files.ts`.
+
+## Undo
+`/undo` takes back the last edit of the agent, and `/redo` puts it back. If you changed the
+file in the meantime, your lines stay. It shows the result first and asks. It needs Git
+installed, covers only `edit_file`, not `bash`, and forgets its history when you quit.
 
 ## Sandbox
 Every `bash` command runs in the macOS sandbox, after you approve it. It has no internet,

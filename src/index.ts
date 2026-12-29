@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { createCodingAgent } from './agent/coding-agent.ts';
 import { formatCall } from './cli/format-call.ts';
+import { formatPlan } from './cli/format-plan.ts';
 import { formatUsage } from './cli/format-usage.ts';
 import { Terminal } from './cli/terminal.ts';
 import { ModelService } from './model/model-service.ts';
@@ -11,6 +12,7 @@ import { getProviderConfig } from './model/providers.ts';
 import { Permissions } from './permissions/permissions.ts';
 import { createSession, resumeSession } from './sessions/session-files.ts';
 import { createFileLog } from './shared/utils/log.ts';
+import { EditHistory, type Plan } from './undo/edit-history.ts';
 
 const HOME = resolve(import.meta.dirname, '..');
 const ENV_FILE = join(HOME, '.env');
@@ -39,6 +41,7 @@ async function main() {
       log,
       onRetry: (waitMs) => terminal.showStatus(`The model is busy. Trying again in ${waitMs / 1000}s…`),
     });
+    const history = new EditHistory(project);
     const agent = await createCodingAgent({
       model,
       project,
@@ -49,6 +52,7 @@ async function main() {
       onText: terminal.write,
       onToolCall: (call) => terminal.writeLine(formatCall(call)),
       onSummary: (summary) => terminal.writeLine(`--- Summary, replaces the chat so far ---\n${summary}\n---`),
+      onEdit: history.record,
       onSubagentToolCall: (call) => terminal.writeLine(formatCall(call).replace(/^/gm, '  | ')),
       onSubagentFinish: (tokens) =>
         terminal.writeLine(`  | done, its context: ${tokens.toLocaleString('en-US')} tokens`),
@@ -60,6 +64,23 @@ async function main() {
         const { stop_reason, usage } = await agent.ask(text, signal);
         terminal.writeLine(`[${stop_reason}, ${formatUsage(usage, contextWindow)}]\n`);
       });
+    const change = async (name: string, plan: Plan | undefined, signal: AbortSignal) => {
+      if (!plan) return terminal.writeLine(`Nothing to ${name}\n`);
+      terminal.writeLine(formatPlan(plan));
+      if (plan.changes.length === 0) {
+        await plan.apply();
+        return terminal.writeLine(`Nothing left to ${name} in this edit\n`);
+      }
+      if (!(await terminal.confirm('Apply?', signal))) return terminal.writeLine('Nothing was changed\n');
+      await plan.apply();
+      agent.tell(`I used /${name} on ${plan.path}, which changed these lines:\n${plan.changes.join('\n')}`);
+      terminal.writeLine('Done\n');
+    };
+    const commands: Record<string, (signal: AbortSignal) => Promise<void>> = {
+      '/compact': (signal) => agent.summarize(signal),
+      '/undo': async (signal) => change('undo', await history.planUndo(), signal),
+      '/redo': async (signal) => change('redo', await history.planRedo(), signal),
+    };
     if (values.continue) {
       terminal.writeLine(
         resumed ? `Resumed a chat with ${resumed.messages.length} messages` : 'No saved chat, starting a new one',
@@ -68,9 +89,10 @@ async function main() {
     if (question) return await answer(question);
 
     terminal.writeLine(`Chatting with ${config.model} about ${project}`);
-    terminal.writeLine(`/compact summarizes the chat, Ctrl+C cancels a reply, Ctrl+D quits. Log: ${file}\n`);
+    terminal.writeLine(`/undo and /redo an edit, /compact summarizes the chat, Ctrl+C cancels a reply, Ctrl+D quits. Log: ${file}\n`);
     for await (const line of terminal.lines()) {
-      const work = line.trim() === '/compact' ? terminal.cancellable((signal) => agent.summarize(signal)) : answer(line);
+      const command = commands[line.trim()];
+      const work = command ? terminal.cancellable(command) : answer(line);
       await work.catch((error) => terminal.writeLine(`${messageOf(error)}\n`));
     }
   } finally {

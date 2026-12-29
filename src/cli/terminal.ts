@@ -76,14 +76,20 @@ export class Terminal {
   }
 
   askPermission = async (tool: Tool, signal?: AbortSignal): Promise<Answer> => {
-    if (!this.#open) return Answer.NO;
     const always = tool.approval === Approval.PER_TOOL ? `any ${tool.name}` : 'exactly this';
-    const question = this.#readline
-      .question(`  Allow? [y]es, [a]lways ${always}, [N]o: `, { signal })
-      .catch(() => 'no');
-    const typed = await Promise.race([question, this.#closed]);
-    return ANSWERS[typed.trim().toLowerCase()] ?? Answer.NO;
+    return this.#ask(`  Allow? [y]es, [a]lways ${always}, [N]o: `, signal);
   };
+
+  async confirm(question: string, signal?: AbortSignal): Promise<boolean> {
+    return (await this.#ask(`${question} [y/N]: `, signal)) === Answer.YES;
+  }
+
+  async #ask(question: string, signal?: AbortSignal): Promise<Answer> {
+    if (!this.#open) return Answer.NO;
+    const answer = this.#readline.question(question, { signal }).catch(() => 'no');
+    const typed = await Promise.race([answer, this.#closed]);
+    return ANSWERS[typed.trim().toLowerCase()] ?? Answer.NO;
+  }
 
   close() {
     this.#clearStatus();

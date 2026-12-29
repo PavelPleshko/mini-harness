@@ -62,7 +62,7 @@ test('a subagent can only look, and cannot start subagents', async () => {
 });
 
 test('fails when there is no complete answer', async () => {
-  const run = (answer: Reply) => setUp([answer]).task.run({ prompt: 'x' }, { project: '/project' });
+  const run = (answer: Reply) => setUp([answer, answer]).task.run({ prompt: 'x' }, { project: '/project' });
   await assert.rejects(run(reply()), /no complete answer/);
   await assert.rejects(run({ ...reply(text('half')), stop_reason: 'max_tokens' }), /no complete answer/);
 });

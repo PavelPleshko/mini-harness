@@ -4,10 +4,15 @@ import { Permissions } from '../permissions/permissions.ts';
 import { Session } from '../sessions/session.ts';
 import { truncate } from '../shared/utils/truncate.ts';
 import type { Tool } from '../tools/types.ts';
+import type { Edit } from '../undo/reverse-edit.ts';
 import { SUMMARY_REQUEST, summaryMessage } from './summary.ts';
 
 const MAX_RESULT_LENGTH = 20_000;
 const SUMMARIZE_AT = 0.75;
+const EMPTY_ANSWER: Message = {
+  role: 'user',
+  content: 'Your last answer was empty. Finish what is left to do, then answer.',
+};
 
 type AgentOptions = {
   project: string;
@@ -20,6 +25,7 @@ type AgentOptions = {
   onText?: (text: string) => void;
   onToolCall?: (call: ToolUseBlock) => void;
   onSummary?: (summary: string) => void;
+  onEdit?: (edit: Edit) => void;
   permissions?: Permissions;
 };
 
@@ -36,6 +42,7 @@ export class Agent {
   #session: Session;
   #contextWindow: number;
   #onSummary: (summary: string) => void;
+  #onEdit: ((edit: Edit) => void) | undefined;
   #measured = { tokens: 0, messages: 0 };
 
   constructor(model: Model, options: AgentOptions) {
@@ -52,12 +59,18 @@ export class Agent {
     this.#onToolCall = onToolCall;
     this.#permissions = permissions;
     this.#onSummary = onSummary;
+    this.#onEdit = options.onEdit;
     this.#session = session;
     this.#contextWindow = contextWindow;
   }
 
+  tell(text: string) {
+    this.#session.append([{ role: 'user', content: text }]);
+  }
+
   async ask(text: string, signal?: AbortSignal): Promise<Reply> {
     let unsaved: Message[] = [{ role: 'user', content: text }];
+    let askedAgain = false;
 
     for (let request = 1; request <= this.#maxRequests; request++) {
       if (this.#isNearlyFull(unsaved)) {
@@ -71,10 +84,15 @@ export class Agent {
         signal,
         onText: this.#onText,
       });
-      unsaved.push({ role: 'assistant', content: reply.content });
-      const measured = { tokens: totalTokens(reply.usage), messages: messages.length + 1 };
+      if (reply.content.length > 0) unsaved.push({ role: 'assistant', content: reply.content });
+      const measured = { tokens: totalTokens(reply.usage), messages: this.#session.messages.length + unsaved.length };
 
       const calls = reply.content.filter((block) => block.type === 'tool_use');
+      if (isEmpty(reply) && !askedAgain) {
+        unsaved.push(EMPTY_ANSWER);
+        askedAgain = true;
+        continue;
+      }
       if (calls.length === 0) {
         this.#session.append(unsaved);
         this.#measured = measured;
@@ -132,11 +150,20 @@ export class Agent {
         if (signal?.aborted) return cancelled;
         throw new Error('The user declined this tool call');
       }
-      const output = await tool.run(call.input, { project: this.#project, signal });
+      const output = await tool.run(call.input, {
+        project: this.#project,
+        signal,
+        onEdit: this.#onEdit,
+      });
       return { ...result, content: truncate(output, MAX_RESULT_LENGTH) };
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       return { ...result, content: reason, is_error: true };
     }
   }
+}
+
+function isEmpty({ content, stop_reason }: Reply): boolean {
+  if (stop_reason !== 'end_turn') return false;
+  return content.every((block) => block.type === 'thinking' || (block.type === 'text' && !block.text.trim()));
 }

@@ -247,3 +247,25 @@ test('announces every request', async () => {
 
   assert.equal(requests, 2);
 });
+
+test('asks once more when the answer is empty', async () => {
+  const { model, sent } = scriptedModel([{ ...replyWith(''), content: [] }, replyWith('Done')]);
+  const reply = await new Agent(model, { project }).ask('go');
+  assert.deepEqual(reply.content, replyWith('Done').content);
+  assert.match(String(sent[1]?.at(-1)?.content), /empty/);
+});
+
+test('gives up after a second empty answer', async () => {
+  const empty = { ...replyWith(''), content: [] };
+  const { model } = scriptedModel([empty, empty]);
+  assert.deepEqual((await new Agent(model, { project }).ask('go')).content, []);
+});
+
+test('tells the model what happened between questions', async () => {
+  const { model, sent } = scriptedModel([replyWith('one'), replyWith('two')]);
+  const agent = new Agent(model, { project });
+  await agent.ask('first');
+  agent.tell('The user undid your edit.');
+  await agent.ask('second');
+  assert.match(JSON.stringify(sent[1]), /undid your edit.*second/);
+});
