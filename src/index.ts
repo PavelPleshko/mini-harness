@@ -1,4 +1,6 @@
-import { resolve } from 'node:path';
+#!/usr/bin/env node
+import { existsSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { Agent } from './agent/agent.ts';
 import { formatCall } from './cli/format-call.ts';
@@ -12,13 +14,17 @@ import { createSession, resumeSession } from './sessions/session-files.ts';
 import { createFileLog } from './shared/utils/log.ts';
 import { tools } from './tools/index.ts';
 
-const SESSIONS_FOLDER = 'sessions';
+const HOME = resolve(import.meta.dirname, '..');
+const ENV_FILE = join(HOME, '.env');
+const LOGS_FOLDER = join(HOME, 'logs');
+const SESSIONS_FOLDER = join(HOME, 'sessions');
 
 async function main() {
-  const { file, log } = createFileLog('logs');
+  if (existsSync(ENV_FILE)) process.loadEnvFile(ENV_FILE);
+  const { file, log } = createFileLog(LOGS_FOLDER);
   const config = getProviderConfig(process.env.PROVIDER);
   const apiKey = config.apiKeyName ? process.env[config.apiKeyName] : undefined;
-  const project = resolve(process.env.PROJECT ?? 'sample');
+  const project = resolve(process.env.PROJECT ?? '.');
   const contextWindow = Number(process.env.CONTEXT_WINDOW) || config.contextWindow;
 
   const { values, positionals } = parseArgs({

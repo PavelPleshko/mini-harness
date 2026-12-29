@@ -12,9 +12,9 @@ Install [Ollama](https://ollama.com) and get the model once (7.6 GB):
 
 Then:
 
-    npm start                  # chat
-    npm start -- "Hello"       # one question, then exit
-    npm start -- --continue    # go on with the last chat about this project
+    npm run sample                  # chat about the practice project
+    npm run sample -- "Hello"       # one question, then exit
+    npm run sample -- --continue    # go on with the last chat about it
     npm test
     npm install && npm run check   # check the types
 
@@ -36,10 +36,18 @@ To save memory, start the server with a smaller context window:
     test/               same folders as src/
     sample/             a practice project for the agent
 
-## Which files it can see
-The agent works on the practice project in `sample/`, which has a bug on purpose. Set
-`PROJECT=/path/to/project` to use another folder. With an online model, the files it
-reads are sent to that provider.
+## Which project it works on
+The folder you start it in. Run `npm link` here once, and `mini` works in any folder:
+
+    cd ~/some/project
+    mini                       # chat about that project
+    mini --continue
+
+`npm run sample` uses the practice project in `sample/`, a small shop with a bug on
+purpose. `PROJECT=/path/to/project` chooses any folder. Commit your work before you let
+it edit real files. With an online model, the files it reads are sent to that provider.
+
+Logs and saved chats always go to this folder, never into your project.
 
 ## Project instructions
 Put an `AGENTS.md` file in the project's root folder. Its text is added to the system
