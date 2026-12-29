@@ -17,7 +17,6 @@ async function main() {
     onToolCall: (call) => console.log(`→ ${call.name} ${JSON.stringify(call.input)}`),
   });
 
-  // With a question on the command line, answer it and exit. Otherwise, chat.
   const question = process.argv.slice(2).join(' ');
   if (question) return answer(agent, question);
 
@@ -29,7 +28,7 @@ async function chat(agent: Agent) {
   const terminal = createInterface({ input: process.stdin, output: process.stdout, prompt: '> ' });
   let open = true;
   terminal.on('close', () => (open = false));
-  terminal.on('SIGINT', () => process.exit(130)); // Ctrl+C, even while waiting for a reply
+  terminal.on('SIGINT', () => process.exit(130));
 
   terminal.prompt();
   for await (const line of terminal) {
@@ -37,7 +36,7 @@ async function chat(agent: Agent) {
       try {
         await answer(agent, line);
       } catch (error) {
-        printError(error); // one failed turn should not end the chat
+        printError(error);
       }
     }
     if (open) terminal.prompt();

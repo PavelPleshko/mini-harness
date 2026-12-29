@@ -6,7 +6,6 @@
     "strict": true,
     "noUncheckedIndexedAccess": true,
 
-    // Node runs the .ts files itself by removing the types, so tsc only checks them.
     "noEmit": true,
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,

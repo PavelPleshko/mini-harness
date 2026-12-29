@@ -18,7 +18,6 @@ const reply: Reply = {
   usage: { input_tokens: 5, output_tokens: 3 },
 };
 
-// Stands in for the network: records what we send, returns what we choose.
 type Call = { url: string; headers: Headers; body: any };
 
 function fakeFetch(status: number, body: unknown) {

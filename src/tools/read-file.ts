@@ -21,7 +21,7 @@ export function createReadFile(root: string): Tool {
   };
 }
 
-// Basic check only: it does not follow symbolic links. Step 5 makes this stricter.
+// Does not follow symbolic links yet.
 function insideProject(root: string, path: string): string {
   const full = resolve(root, path);
   const fromRoot = relative(root, full);

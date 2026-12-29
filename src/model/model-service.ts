@@ -1,5 +1,3 @@
-// Sends conversations to a model. Which model, and where, comes from providers.ts.
-
 import { parseJson } from '../shared/utils/json.ts';
 import type { ProviderConfig } from './providers.ts';
 import type { Log } from '../shared/utils/log.ts';
@@ -16,7 +14,6 @@ type ModelServiceOptions = {
 };
 
 export class ModelService implements Model {
-  // "#" makes a field private: code outside this class cannot read the key.
   #config: ProviderConfig;
   #apiKey: string | undefined;
   #fetch: typeof globalThis.fetch;
@@ -32,7 +29,6 @@ export class ModelService implements Model {
     this.#log = log;
   }
 
-  // Takes the conversation so far, returns the model's next message.
   async send(messages: Message[], tools: Tool[] = []): Promise<Reply> {
     const body = {
       model: this.#config.model,
@@ -44,12 +40,10 @@ export class ModelService implements Model {
 
     const response = await this.#post(body);
 
-    // Read as text first: a proxy or gateway may answer with HTML, not JSON.
     const text = await response.text();
     const data = parseJson(text);
     this.#log({ kind: 'response', status: response.status, body: data ?? text });
 
-    // fetch only throws when the network fails. A 401 or 500 is a normal response.
     if (!response.ok) {
       const reason = data?.error ? `${data.error.type}: ${data.error.message}` : text.slice(0, 200);
       throw new Error(`Model API error ${response.status} ${reason}`);
@@ -71,7 +65,6 @@ export class ModelService implements Model {
   }
 }
 
-// A reply is a list of blocks (text, thinking, tool calls), not one string.
 export function textOf(reply: Reply): string {
   return reply.content
     .filter((block) => block.type === 'text')

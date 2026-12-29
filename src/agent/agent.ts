@@ -1,5 +1,3 @@
-// The agent loop: ask the model, run the tools it wants, tell it the results, repeat.
-
 import type { Message, Model, Reply, ToolResultBlock, ToolUseBlock } from '../model/types.ts';
 import type { Tool } from '../tools/types.ts';
 
@@ -23,7 +21,6 @@ export class Agent {
     this.#onToolCall = onToolCall;
   }
 
-  // One question may take many requests. The model decides when it is finished.
   async ask(text: string): Promise<Reply> {
     const messages: Message[] = [...this.#messages, { role: 'user', content: text }];
 
@@ -33,7 +30,7 @@ export class Agent {
 
       const calls = reply.content.filter((block) => block.type === 'tool_use');
       if (calls.length === 0) {
-        this.#messages = messages; // saved only when the whole turn worked
+        this.#messages = messages;
         return reply;
       }
       if (reply.stop_reason !== 'tool_use') {
@@ -47,7 +44,6 @@ export class Agent {
     throw new Error(`Stopped: no final answer after ${this.#maxRequests} requests`);
   }
 
-  // A failing tool must not crash the agent. The model reads the error and can try again.
   async #runTool(call: ToolUseBlock): Promise<ToolResultBlock> {
     this.#onToolCall(call);
     const result = { type: 'tool_result', tool_use_id: call.id } as const;

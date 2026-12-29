@@ -16,7 +16,6 @@ function replyWith(text: string): Reply {
   };
 }
 
-// A reply that asks for tools: each entry is [id, tool name, input].
 function callTools(...calls: [string, string, unknown][]): Reply {
   return {
     ...replyWith(''),
@@ -36,7 +35,6 @@ const shout: Tool = {
   },
 };
 
-// A model that plays back a script and records what it was sent each time.
 function scriptedModel(script: (Reply | Error)[]) {
   const sent: Message[][] = [];
   const model: Model = {
