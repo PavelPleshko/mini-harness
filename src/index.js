@@ -1,4 +1,4 @@
-import { createModel, textOf } from './model.js';
+import { ModelService, textOf } from './model.js';
 import { createFileLog } from './log.js';
 
 async function main() {
@@ -6,7 +6,7 @@ async function main() {
   if (!prompt) throw new Error('Usage: npm start -- "your question"');
 
   const { file, log } = createFileLog('logs');
-  const model = createModel({
+  const model = new ModelService({
     provider: process.env.PROVIDER,
     apiKey: process.env.OPENROUTER_API_KEY,
     log,
