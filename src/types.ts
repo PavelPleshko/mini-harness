@@ -23,3 +23,8 @@ export type LogEntry =
   | { kind: 'response'; status: number; body: unknown };
 
 export type Log = (entry: LogEntry) => void;
+
+// Anything that can answer a conversation: the real service, or a fake one in tests.
+export interface Model {
+  send(messages: Message[]): Promise<Reply>;
+}

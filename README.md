@@ -12,7 +12,8 @@ Install [Ollama](https://ollama.com) and get the model once (6.6 GB):
 
 Then:
 
-    npm start -- "Hello"
+    npm start                  # chat
+    npm start -- "Hello"       # one question, then exit
     npm test
     npm install && npm run check   # check the types
 
