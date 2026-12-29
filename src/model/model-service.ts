@@ -44,11 +44,12 @@ export class ModelService implements Model {
   }
 
   async send(messages: Message[], tools: Tool[] = [], options: SendOptions = {}): Promise<Reply> {
-    const { signal, onText = () => {} } = options;
+    const { system, signal, onText = () => {} } = options;
     const body = {
       model: this.#config.model,
       max_tokens: MAX_TOKENS,
       stream: true,
+      system,
       messages,
       tools: tools.map(({ name, description, input_schema }) => ({ name, description, input_schema })),
     };

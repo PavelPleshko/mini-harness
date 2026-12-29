@@ -1,0 +1,2 @@
+- Run the tests with `npm test`.
+- After changing files, the last line of your final answer must be `Changed:` followed by the file names.

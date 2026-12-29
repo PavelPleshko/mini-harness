@@ -225,3 +225,25 @@ test('remembers finished tool calls when a later request fails', async () => {
   await agent.ask('try again');
   assert.equal(sent[2]?.length, 4);
 });
+
+test('sends the same system prompt with every request', async () => {
+  const systems: (string | undefined)[] = [];
+  const { model } = scriptedModel([callTools(['a', 'shout', { text: 'x' }]), replyWith('ok')]);
+  const spy: Model = {
+    send(messages, tools, options) {
+      systems.push(options?.system);
+      return model.send(messages, tools, options);
+    },
+  };
+  await new Agent(spy, { project, tools: [shout], system: 'Be brief.' }).ask('go');
+
+  assert.deepEqual(systems, ['Be brief.', 'Be brief.']);
+});
+
+test('announces every request', async () => {
+  let requests = 0;
+  const { model } = scriptedModel([callTools(['a', 'shout', { text: 'x' }]), replyWith('ok')]);
+  await new Agent(model, { project, tools: [shout], onRequest: () => requests++ }).ask('go');
+
+  assert.equal(requests, 2);
+});

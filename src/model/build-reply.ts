@@ -1,10 +1,10 @@
 import { parseJson } from '../shared/utils/json.ts';
-import type { Reply } from './types.ts';
+import type { Reply, Usage } from './types.ts';
 
 export async function buildReply(events: AsyncIterable<any>, onText: (text: string) => void): Promise<Reply> {
   const blocks: any[] = [];
   const toolInputs: string[] = [];
-  let usage = { input_tokens: 0, output_tokens: 0 };
+  let usage: Usage = { input_tokens: 0, output_tokens: 0 };
   let stopReason = '';
 
   for await (const event of events) {

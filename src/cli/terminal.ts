@@ -3,6 +3,10 @@ import { createInterface } from 'node:readline/promises';
 import { Answer, Approval } from '../permissions/permissions.ts';
 import type { Tool } from '../tools/types.ts';
 
+const DIM = '\x1b[2m';
+const NORMAL = '\x1b[0m';
+const CLEAR_LINE = '\r\x1b[K';
+
 const ANSWERS: Record<string, Answer> = {
   y: Answer.YES,
   yes: Answer.YES,
@@ -14,6 +18,7 @@ export class Terminal {
   #readline = createInterface({ input: process.stdin, output: process.stdout, prompt: '> ' });
   #open = true;
   #midLine = false;
+  #statusShown = false;
   #work: AbortController | undefined;
   #closed = once(this.#readline, 'close').then(() => 'no');
 
@@ -36,8 +41,22 @@ export class Terminal {
     }
   }
 
+  showStatus(text: string) {
+    if (!process.stdout.isTTY) return;
+    if (this.#midLine) this.write('\n');
+    this.#clearStatus();
+    process.stdout.write(`${DIM}${text}${NORMAL}`);
+    this.#statusShown = true;
+  }
+
+  #clearStatus() {
+    if (this.#statusShown) process.stdout.write(CLEAR_LINE);
+    this.#statusShown = false;
+  }
+
   write = (text: string) => {
     if (!text) return;
+    this.#clearStatus();
     process.stdout.write(text.replace(/[^\P{Cc}\n\t]/gu, ''));
     this.#midLine = !text.endsWith('\n');
   };
@@ -66,6 +85,7 @@ export class Terminal {
   };
 
   close() {
+    this.#clearStatus();
     this.#readline.close();
   }
 }

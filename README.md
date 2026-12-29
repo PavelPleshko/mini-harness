@@ -26,6 +26,7 @@ To save memory, start the server with a smaller context window:
     src/index.ts        the terminal app: connects everything below
     src/agent/          the agent loop
     src/model/          talking to a model: service, providers, message types
+    src/context/        the system prompt and project instructions
     src/tools/          what the agent can do
     src/permissions/    what it may do without asking
     src/cli/            the terminal: input, questions, output
@@ -37,6 +38,10 @@ To save memory, start the server with a smaller context window:
 The agent works on the practice project in `sample/`, which has a bug on purpose. Set
 `PROJECT=/path/to/project` to use another folder. With an online model, the files it
 reads are sent to that provider.
+
+## Project instructions
+Put an `AGENTS.md` file in the project's root folder. Its text is added to the system
+prompt, so the agent sees it with every request.
 
 ## Online backup
 Copy `.env.example` to `.env`, add an OpenRouter key, and run with

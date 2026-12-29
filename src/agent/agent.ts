@@ -7,8 +7,10 @@ const MAX_RESULT_LENGTH = 20_000;
 
 type AgentOptions = {
   project: string;
+  system?: string;
   tools?: Tool[];
   maxRequests?: number;
+  onRequest?: () => void;
   onText?: (text: string) => void;
   onToolCall?: (call: ToolUseBlock) => void;
   permissions?: Permissions;
@@ -17,20 +19,24 @@ type AgentOptions = {
 export class Agent {
   #model: Model;
   #project: string;
+  #system: string | undefined;
   #tools: Tool[];
   #maxRequests: number;
+  #onRequest: () => void;
   #onText: (text: string) => void;
   #onToolCall: (call: ToolUseBlock) => void;
   #permissions: Permissions;
   #messages: Message[] = [];
 
   constructor(model: Model, options: AgentOptions) {
-    const { project, tools = [], maxRequests = 20 } = options;
-    const { onText = () => {}, onToolCall = () => {}, permissions = new Permissions() } = options;
+    const { project, system, tools = [], maxRequests = 20, permissions = new Permissions() } = options;
+    const { onRequest = () => {}, onText = () => {}, onToolCall = () => {} } = options;
     this.#model = model;
     this.#project = project;
+    this.#system = system;
     this.#tools = tools;
     this.#maxRequests = maxRequests;
+    this.#onRequest = onRequest;
     this.#onText = onText;
     this.#onToolCall = onToolCall;
     this.#permissions = permissions;
@@ -40,7 +46,12 @@ export class Agent {
     const messages: Message[] = [...this.#messages, { role: 'user', content: text }];
 
     for (let request = 1; request <= this.#maxRequests; request++) {
-      const reply = await this.#model.send(messages, this.#tools, { signal, onText: this.#onText });
+      this.#onRequest();
+      const reply = await this.#model.send(messages, this.#tools, {
+        system: this.#system,
+        signal,
+        onText: this.#onText,
+      });
       messages.push({ role: 'assistant', content: reply.content });
 
       const calls = reply.content.filter((block) => block.type === 'tool_use');

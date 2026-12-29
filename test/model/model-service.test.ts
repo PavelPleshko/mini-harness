@@ -202,3 +202,11 @@ test('describes the tools to the model, without their code', async () => {
 
   assert.deepEqual(calls[0]?.body.tools, [description]);
 });
+
+test('sends the system prompt separately from the messages', async () => {
+  const { fetch, calls } = fakeFetch(ok(greeting));
+  await new ModelService({ config: ollama, fetch }).send(messages, [], { system: 'Be brief.' });
+
+  assert.equal(calls[0]?.body.system, 'Be brief.');
+  assert.deepEqual(calls[0]?.body.messages, messages);
+});

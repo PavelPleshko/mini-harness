@@ -18,14 +18,22 @@ export type Message =
   | { role: 'user'; content: string | ToolResultBlock[] }
   | { role: 'assistant'; content: ReplyBlock[] };
 
+export type Usage = {
+  input_tokens: number;
+  output_tokens: number;
+  cache_read_input_tokens?: number;
+  cache_creation_input_tokens?: number;
+};
+
 export type Reply = {
   role: 'assistant';
   content: ReplyBlock[];
   stop_reason: string;
-  usage: { input_tokens: number; output_tokens: number };
+  usage: Usage;
 };
 
 export type SendOptions = {
+  system?: string | undefined;
   signal?: AbortSignal | undefined;
   onText?: (text: string) => void;
 };
