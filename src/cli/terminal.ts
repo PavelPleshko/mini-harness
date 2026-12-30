@@ -1,4 +1,4 @@
-import { createInterface, type Interface } from 'node:readline';
+import { createInterface, cursorTo, moveCursor, type Interface } from 'node:readline';
 import { Answer, Approval } from '../permissions/permissions.ts';
 import type { Tool } from '../tools/types.ts';
 
@@ -24,6 +24,7 @@ export class Terminal {
   #parts: string[] = [];
   #pasting = false;
   #hasPaste = false;
+  #hintShown = false;
   #messages: string[] = [];
   #onMessage = () => {};
   #onAnswer: ((typed: string) => void) | undefined;
@@ -44,7 +45,7 @@ export class Terminal {
     process.once('exit', this.#stopMarkingPastes);
     input.on('keypress', (_, key?: { name?: string }) => {
       if (key?.name === 'paste-start') this.#pasting = this.#hasPaste = true;
-      if (key?.name === 'paste-end') this.#pasting = false;
+      if (key?.name === 'paste-end') this.#endPaste();
     });
   }
 
@@ -52,16 +53,41 @@ export class Terminal {
     this.#output.write(STOP_MARKING_PASTES);
   };
 
+  #endPaste() {
+    this.#pasting = false;
+    const lines = this.#parts.length + (this.#readline.line ? 1 : 0);
+    if (this.#parts.length > 0 && !this.#onAnswer && !this.#work) this.#showHint(lines);
+  }
+
+  #showHint(lines: number) {
+    const { cols } = this.#readline.getCursorPos();
+    const hint = `  [${lines} ${lines === 1 ? 'line' : 'lines'} pasted, press Enter to send]`;
+    this.#output.write(`\n${DIM}${hint}${NORMAL}`);
+    moveCursor(this.#output, 0, -1);
+    cursorTo(this.#output, cols);
+    this.#hintShown = true;
+  }
+
+  #clearHint() {
+    if (this.#hintShown) this.#output.write(CLEAR_LINE);
+    this.#hintShown = false;
+  }
+
   #receive(line: string) {
+    this.#clearHint();
     const continues = !this.#onAnswer && line.endsWith('\\');
     this.#parts.push(continues && !this.#pasting ? line.slice(0, -1) : line);
-    if (this.#pasting || continues) return;
+    if (this.#pasting || continues) {
+      if (!this.#onAnswer) this.#readline.setPrompt('');
+      return;
+    }
 
     const text = this.#parts.join('\n');
     const pasted = this.#hasPaste;
     this.#parts = [];
     this.#hasPaste = false;
     if (!this.#onAnswer) {
+      this.#readline.setPrompt(PROMPT);
       this.#messages.push(text);
       this.#onMessage();
     } else if (pasted) {

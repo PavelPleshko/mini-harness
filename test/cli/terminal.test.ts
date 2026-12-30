@@ -111,3 +111,34 @@ test('asks the terminal to mark pasted text, and to stop when closed', () => {
   terminal.close();
   assert.match(shown(), /\x1b\[\?2004l/);
 });
+
+test('says that a paste of several lines waits for Enter, until it is sent', async () => {
+  const { terminal, type, shown } = fakeTerminal();
+  await type(paste('one\rtwo'));
+  assert.match(shown(), /\[2 lines pasted, press Enter to send\]/);
+  await type('\r');
+  assert.match(shown(), /\r\n\r\x1b\[K$/, 'the hint is removed');
+  assert.deepEqual(await firstLines(terminal, 1), ['one\ntwo']);
+  terminal.close();
+});
+
+test('the hint also counts a line that was copied with its line end', async () => {
+  const { terminal, type, shown } = fakeTerminal();
+  await type(paste('one\r'));
+  assert.match(shown(), /\[1 line pasted, press Enter to send\]/);
+  terminal.close();
+});
+
+test('shows no hint for a paste within one line, or while a question is open', async () => {
+  const { terminal, type, shown } = fakeTerminal();
+  await type(paste('one'));
+  assert.doesNotMatch(shown(), /press Enter/);
+  await type('\r');
+  const answer = terminal.askPermission(TOOL);
+  await type(paste('a\rb'));
+  assert.doesNotMatch(shown(), /press Enter/);
+  await type('\r');
+  await type('n\r');
+  assert.equal(await answer, Answer.NO);
+  terminal.close();
+});
