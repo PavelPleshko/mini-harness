@@ -1,14 +1,23 @@
+import { isUtf8 } from 'node:buffer';
 import { createHash } from 'node:crypto';
 import { lstat, realpath } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import { isSecret } from '../tools/secret-files.ts';
+import type { Edit } from '../undo/reverse-edit.ts';
 import { HiddenGit } from './hidden-git.ts';
 
 const MAX_NEW_FILE_SIZE = 2 * 1024 * 1024;
 
 export const FileChange = { CREATED: 'created', CHANGED: 'changed', DELETED: 'deleted' } as const;
 export type FileChange = (typeof FileChange)[keyof typeof FileChange];
-export type ChangedFile = { path: string; change: FileChange };
+export type ChangedFile = { path: string; change: FileChange; edit?: Edit | undefined };
+
+const NO_FILE = '000000';
+const EXECUTABLE = '100755';
+const UNDOABLE = [NO_FILE, EXECUTABLE, '100644'];
+
+type Side = { mode: string; id: string };
+type Difference = { path: string; status: string; before: Side; after: Side };
 
 const CHANGES: Record<string, FileChange> = { A: FileChange.CREATED, D: FileChange.DELETED };
 
@@ -32,12 +41,13 @@ export class Snapshots {
 
   async compare(before: string, after: string): Promise<ChangedFile[]> {
     const git = await (this.#git ??= this.#open());
-    const output = await git.run(['diff-tree', '-r', '-z', '--no-renames', '--name-status', before, after]);
-    const parts = output.split('\0').slice(0, -1);
-    return parts.flatMap((status, index) => {
-      if (index % 2 === 1) return [];
-      return [{ path: parts[index + 1]!, change: CHANGES[status] ?? FileChange.CHANGED }];
-    });
+    const differences = parse(await git.run(['diff-tree', '-r', '-z', '--no-renames', '--no-abbrev', before, after]));
+    const contents = await readContents(git, differences.filter(isUndoable));
+    return differences.map((difference) => ({
+      path: difference.path,
+      change: CHANGES[difference.status] ?? FileChange.CHANGED,
+      edit: isUndoable(difference) ? toEdit(difference, contents) : undefined,
+    }));
   }
 
   async #open(): Promise<HiddenGit> {
@@ -64,4 +74,47 @@ export class Snapshots {
     const stats = await lstat(join(this.#project, path)).catch(() => undefined);
     return !stats || stats.size > MAX_NEW_FILE_SIZE;
   }
+}
+
+function parse(output: string): Difference[] {
+  const parts = output.split('\0').slice(0, -1);
+  return parts.flatMap((part, index) => {
+    if (index % 2 === 1) return [];
+    const [modeBefore = '', modeAfter = '', idBefore = '', idAfter = '', status = ''] = part.slice(1).split(' ');
+    const before = { mode: modeBefore, id: idBefore };
+    return [{ path: parts[index + 1]!, status, before, after: { mode: modeAfter, id: idAfter } }];
+  });
+}
+
+function isUndoable({ before, after }: Difference): boolean {
+  return before.id !== after.id && [before, after].every(({ mode }) => UNDOABLE.includes(mode));
+}
+
+async function readContents(git: HiddenGit, differences: Difference[]): Promise<Map<string, Buffer>> {
+  const files = differences.flatMap(({ before, after }) => [before, after]).filter(({ mode }) => mode !== NO_FILE);
+  const ids = [...new Set(files.map(({ id }) => id))];
+  if (ids.length === 0) return new Map();
+
+  const output = await git.runForBytes(['cat-file', '--batch'], `${ids.join('\n')}\n`);
+  const contents = new Map<string, Buffer>();
+  let position = 0;
+  for (const id of ids) {
+    const start = output.indexOf('\n', position) + 1;
+    const size = Number(output.toString('latin1', position, start).split(' ')[2]);
+    contents.set(id, output.subarray(start, start + size));
+    position = start + size + 1;
+  }
+  return contents;
+}
+
+function toEdit({ path, before, after }: Difference, contents: Map<string, Buffer>): Edit {
+  const bytes = [contents.get(before.id), contents.get(after.id)];
+  const encoding = bytes.every((content) => !content || isText(content)) ? 'utf8' : 'latin1';
+  const [textBefore = null, textAfter = null] = bytes.map((content) => content?.toString(encoding));
+  const executable = before.mode === EXECUTABLE || after.mode === EXECUTABLE;
+  return { path, before: textBefore, after: textAfter, encoding, executable };
+}
+
+function isText(content: Buffer): boolean {
+  return isUtf8(content) && !content.includes(0);
 }

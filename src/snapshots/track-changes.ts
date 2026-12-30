@@ -1,8 +1,8 @@
 import type { ChangedFile, Snapshots } from './snapshots.ts';
 
-export type TrackChanges = <T>(work: () => Promise<T>) => Promise<T>;
+export type TrackChanges = <T>(command: string, work: () => Promise<T>) => Promise<T>;
 
-type Listeners = { onChanges: (files: ChangedFile[]) => void; onProblem: (reason: string) => void };
+type Listeners = { onChanges: (command: string, files: ChangedFile[]) => void; onProblem: (reason: string) => void };
 
 export function createChangeTracker(snapshots: Snapshots, { onChanges, onProblem }: Listeners): TrackChanges {
   const attempt = async <T>(task: () => Promise<T>): Promise<T | undefined> => {
@@ -14,13 +14,13 @@ export function createChangeTracker(snapshots: Snapshots, { onChanges, onProblem
     }
   };
 
-  return async (work) => {
+  return async (command, work) => {
     const before = await attempt(() => snapshots.take());
     try {
       return await work();
     } finally {
       const changes = before && (await attempt(async () => snapshots.compare(before, await snapshots.take())));
-      if (changes && changes.length > 0) onChanges(changes);
+      if (changes && changes.length > 0) onChanges(command, changes);
     }
   };
 }

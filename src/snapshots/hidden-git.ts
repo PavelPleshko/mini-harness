@@ -4,6 +4,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const MAX_TIME_MS = 30_000;
+const MAX_OUTPUT = 200_000_000;
 const EXACT_CONTENT = '* -text -filter -ident -working-tree-encoding\n';
 const NEVER_NEEDED = 'node_modules/\n';
 
@@ -25,14 +26,18 @@ export class HiddenGit {
     await writeFile(join(this.#folder, 'info/exclude'), NEVER_NEEDED);
   }
 
-  run(args: string[], input = ''): Promise<string> {
-    const options = { cwd: this.#project, env: this.#environment(), maxBuffer: 100_000_000, timeout: MAX_TIME_MS };
+  async run(args: string[], input = ''): Promise<string> {
+    return (await this.runForBytes(args, input)).toString();
+  }
+
+  runForBytes(args: string[], input = ''): Promise<Buffer> {
+    const options = { encoding: 'buffer' as const, cwd: this.#project, env: this.#environment(), maxBuffer: MAX_OUTPUT, timeout: MAX_TIME_MS };
     return new Promise((resolve, reject) => {
       const child = execFile('git', args, options, (error, stdout, stderr) => {
         if (!error) return resolve(stdout);
         if (error.code === 'ENOENT') return reject(new Error('Git is not installed'));
         if (error.killed) return reject(new Error(`it took longer than ${MAX_TIME_MS / 1000} seconds`));
-        reject(new Error(stderr.trim() || error.message));
+        reject(new Error(stderr.toString().trim() || error.message));
       });
       child.stdin?.on('error', () => {});
       child.stdin?.end(input);

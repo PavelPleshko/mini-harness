@@ -103,12 +103,12 @@ test('refuses a folder that contains the snapshots', async () => {
 
 test('reports what a command changed, also when it fails', async () => {
   const seen: unknown[] = [];
-  const trackChanges = createChangeTracker(snapshots, { onChanges: (files) => seen.push(files), onProblem: (reason) => seen.push(reason) });
+  const trackChanges = createChangeTracker(snapshots, { onChanges: (command, files) => seen.push([command, ...files.map(({ path, change }) => `${change} ${path}`)]), onProblem: (reason) => seen.push(reason) });
   await write({ 'a.txt': 'a' });
   const result = await bash.run({ command: 'mv a.txt b.txt; exit 3' }, { project, trackChanges });
   assert.match(result, /^exit code 3/);
   await bash.run({ command: 'true' }, { project, trackChanges });
-  assert.deepEqual(seen, [[{ path: 'a.txt', change: 'deleted' }, { path: 'b.txt', change: 'created' }]]);
+  assert.deepEqual(seen, [['mv a.txt b.txt; exit 3', 'deleted a.txt', 'created b.txt']]);
 });
 
 test('a problem with the snapshots does not stop the command', async () => {
@@ -117,7 +117,7 @@ test('a problem with the snapshots does not stop the command', async () => {
     onChanges: () => assert.fail(),
     onProblem: (reason) => problems.push(reason),
   });
-  assert.equal(await trackChanges(async () => 'done'), 'done');
+  assert.equal(await trackChanges('true', async () => 'done'), 'done');
   assert.equal(problems.length, 1);
 });
 

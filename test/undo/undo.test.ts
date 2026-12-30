@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { editFile } from '../../src/tools/edit-file.ts';
 import { writeFile as createFile } from '../../src/tools/write-file.ts';
-import { EditHistory, Effect } from '../../src/undo/edit-history.ts';
+import { EditHistory, Effect, type Plan } from '../../src/undo/edit-history.ts';
 
 let project: string;
 let history: EditHistory;
@@ -18,6 +18,7 @@ const write = (text: string) => writeFile(join(project, 'list.txt'), text);
 const read = () => readFile(join(project, 'list.txt'), 'utf8');
 const edit = (old_text: string, new_text: string) =>
   editFile.run({ path: 'list.txt', old_text, new_text }, { project, onEdit: history.record });
+const only = (plan: Plan | undefined) => ({ ...plan!.files[0]!, ...plan! });
 const undo = async () => (await history.planUndo())!.apply();
 const redo = async () => (await history.planRedo())!.apply();
 
@@ -33,7 +34,7 @@ test('takes back only the lines of the AI and keeps yours', async () => {
   await edit('Bread\nApples\nEggs', 'Brown bread\nApples\n12 eggs');
   await write('Milk\nBrown bread\nApples\n6 eggs\nCoffee\n');
 
-  const plan = (await history.planUndo())!;
+  const plan = only(await history.planUndo());
   assert.equal(plan.path, 'list.txt');
   assert.deepEqual(plan.changes, ['- Brown bread', '+ Bread']);
   assert.deepEqual(plan.kept, ['6 eggs', 'Coffee']);
@@ -47,7 +48,7 @@ test('changes nothing when you changed every line of the edit', async () => {
   await write('Eggs\n');
   await edit('Eggs', '12 eggs');
   await write('6 eggs\n');
-  const plan = (await history.planUndo())!;
+  const plan = only(await history.planUndo());
   assert.deepEqual([plan.changes, plan.kept], [[], ['6 eggs']]);
   await plan.apply();
   assert.equal(await read(), '6 eggs\n');
@@ -99,7 +100,7 @@ test('a plan that was not applied can be asked for again', async () => {
 test('refuses when the file changed after the plan was shown', async () => {
   await write('one\n');
   await edit('one', 'two');
-  const plan = (await history.planUndo())!;
+  const plan = only(await history.planUndo());
   await write('newer\n');
   await assert.rejects(plan.apply(), /changed again/);
   assert.equal(await read(), 'newer\n');
@@ -118,7 +119,7 @@ test('skips all edits in a file you deleted and offers the next one', async () =
   await edit('two', 'three');
   await rm(join(project, 'list.txt'));
 
-  const plan = (await history.planUndo())!;
+  const plan = only(await history.planUndo());
   assert.deepEqual([plan.path, plan.skipped], ['other.txt', ['list.txt', 'list.txt']]);
   await plan.apply();
   assert.equal(await other(), 'old');
@@ -133,7 +134,7 @@ test('skipped edits below the next one stay until it is their turn', async () =>
   await edit('two', 'three');
   await rm(join(project, 'list.txt'));
 
-  const plan = (await history.planUndo())!;
+  const plan = only(await history.planUndo());
   assert.deepEqual([plan.path, plan.skipped], ['other.txt', ['list.txt']]);
   await plan.apply();
   assert.deepEqual((await history.planUndo())!.skipped, ['list.txt']);
@@ -157,8 +158,8 @@ test('when only skipped edits are left, nothing happens and none are lost', asyn
   await edit('one', 'two');
   await rm(join(project, 'list.txt'));
 
-  const plan = (await history.planUndo())!;
-  assert.deepEqual([plan.effect, plan.skipped], [Effect.GONE, ['list.txt']]);
+  const plan = only(await history.planUndo());
+  assert.deepEqual([plan.files, plan.skipped], [[], ['list.txt']]);
   await plan.apply();
 
   await write('two\n');
@@ -173,7 +174,7 @@ test('an edit with nothing left to undo does not take the skipped ones with it',
   await edit('one', 'two');
   await rm(join(project, 'list.txt'));
 
-  const plan = (await history.planUndo())!;
+  const plan = only(await history.planUndo());
   assert.deepEqual([plan.path, plan.effect], ['other.txt', Effect.NOTHING]);
   await plan.apply();
   assert.deepEqual((await history.planUndo())!.skipped, ['list.txt']);
@@ -187,7 +188,7 @@ test('redo also skips a file you deleted', async () => {
   await undo();
   await rm(join(project, 'list.txt'));
 
-  const plan = (await history.planRedo())!;
+  const plan = only(await history.planRedo());
   assert.deepEqual([plan.path, plan.skipped], ['other.txt', ['list.txt']]);
   await plan.apply();
   assert.equal(await other(), 'new');
@@ -207,11 +208,11 @@ const exists = () => read().then(() => true, () => false);
 
 test('undo deletes a file the agent created, and redo creates it again', async () => {
   await create('Milk\n');
-  assert.equal((await history.planUndo())!.effect, 'delete');
+  assert.equal(only(await history.planUndo()).effect, 'delete');
   await undo();
   assert.equal(await exists(), false);
 
-  assert.equal((await history.planRedo())!.effect, 'create');
+  assert.equal(only(await history.planRedo()).effect, 'create');
   await redo();
   assert.equal(await read(), 'Milk\n');
   await undo();
@@ -221,7 +222,7 @@ test('undo deletes a file the agent created, and redo creates it again', async (
 test('undo keeps your part of a file the agent created', async () => {
   await create('Milk\nBread\nApples\n');
   await write('Milk\nBread\nApples\nCoffee\n');
-  const plan = (await history.planUndo())!;
+  const plan = only(await history.planUndo());
   await plan.apply();
   assert.match(await read(), /Coffee/);
 });
@@ -236,8 +237,8 @@ test('skips a created file and its edits when you deleted it', async () => {
   await createFile.run({ path: 'list.txt', text: 'one\n' }, { project, onEdit: history.record });
   await edit('one', 'two');
   await rm(join(project, 'list.txt'));
-  const plan = (await history.planUndo())!;
-  assert.deepEqual([plan.effect, plan.skipped], [Effect.GONE, ['list.txt', 'list.txt']]);
+  const plan = only(await history.planUndo());
+  assert.deepEqual([plan.files, plan.skipped], [[], ['list.txt', 'list.txt']]);
 });
 
 test('redo does not overwrite a file you made in the meantime', async () => {
