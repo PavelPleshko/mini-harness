@@ -1,4 +1,4 @@
-import type { ChangedFile } from '../photos/photos.ts';
+import type { ChangedFile } from '../snapshots/snapshots.ts';
 
 const MOST_SHOWN = 10;
 

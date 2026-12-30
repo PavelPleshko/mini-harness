@@ -1,5 +1,5 @@
 import type { Approval } from '../permissions/permissions.ts';
-import type { WatchFiles } from '../photos/watch-files.ts';
+import type { WatchFiles } from '../snapshots/watch-files.ts';
 import type { Edit } from '../undo/reverse-edit.ts';
 
 export type ToolContext = {

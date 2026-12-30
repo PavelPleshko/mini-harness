@@ -12,9 +12,9 @@ import { Terminal } from './cli/terminal.ts';
 import { ModelService } from './model/model-service.ts';
 import { getProviderConfig } from './model/providers.ts';
 import { Permissions } from './permissions/permissions.ts';
-import { deleteOldPhotos } from './photos/delete-old-photos.ts';
-import { Photos } from './photos/photos.ts';
-import { createFileWatcher } from './photos/watch-files.ts';
+import { deleteOldSnapshots } from './snapshots/delete-old-snapshots.ts';
+import { Snapshots } from './snapshots/snapshots.ts';
+import { createFileWatcher } from './snapshots/watch-files.ts';
 import { createSession, resumeSession } from './sessions/session-files.ts';
 import { createFileLog } from './shared/utils/log.ts';
 import { tidyFolder } from './shared/utils/tidy-folder.ts';
@@ -24,9 +24,9 @@ const HOME = resolve(import.meta.dirname, '..');
 const ENV_FILE = join(HOME, '.env');
 const LOGS_FOLDER = join(HOME, 'logs');
 const SESSIONS_FOLDER = join(HOME, 'sessions');
-const PHOTOS_FOLDER = join(homedir(), '.mini-harness', 'photos');
+const SNAPSHOTS_FOLDER = join(homedir(), '.mini-harness', 'snapshots');
 const KEEP_LOGS_DAYS = 14;
-const KEEP_PHOTOS_DAYS = 14;
+const KEEP_SNAPSHOTS_DAYS = 14;
 const KEEP_CHATS_DAYS = 90;
 
 async function main() {
@@ -64,7 +64,7 @@ async function main() {
       onToolCall: (call) => terminal.writeLine(formatCall(call)),
       onSummary: (summary) => terminal.writeLine(`--- Summary, replaces the chat so far ---\n${summary}\n---`),
       onEdit: history.record,
-      watchFiles: createFileWatcher(new Photos(project, PHOTOS_FOLDER), {
+      watchFiles: createFileWatcher(new Snapshots(project, SNAPSHOTS_FOLDER), {
         onChanges: (files) => terminal.writeLine(formatChanges(files)),
         onProblem: (reason) => terminal.writeLine(`  Could not check which files changed: ${reason}`),
       }),
@@ -121,9 +121,9 @@ async function tidyUp() {
   try {
     tidyFolder(LOGS_FOLDER, KEEP_LOGS_DAYS);
     tidyFolder(SESSIONS_FOLDER, KEEP_CHATS_DAYS);
-    await deleteOldPhotos(PHOTOS_FOLDER, KEEP_PHOTOS_DAYS);
+    await deleteOldSnapshots(SNAPSHOTS_FOLDER, KEEP_SNAPSHOTS_DAYS);
   } catch (error) {
-    console.error(`Could not tidy up old logs, chats and photos: ${messageOf(error)}`);
+    console.error(`Could not tidy up old logs, chats and snapshots: ${messageOf(error)}`);
   }
 }
 

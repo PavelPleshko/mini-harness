@@ -12,7 +12,7 @@ export type ChangedFile = { path: string; change: FileChange };
 
 const CHANGES: Record<string, FileChange> = { A: FileChange.CREATED, D: FileChange.DELETED };
 
-export class Photos {
+export class Snapshots {
   #project: string;
   #store: string;
   #git: Promise<HiddenGit> | undefined;
@@ -43,7 +43,7 @@ export class Photos {
   async #open(): Promise<HiddenGit> {
     const project = await realpath(this.#project);
     if (!relative(project, this.#store).startsWith('..')) {
-      throw new Error('this folder is too big, it contains the photos themselves');
+      throw new Error('this folder is too big, it contains the snapshots themselves');
     }
     const name = createHash('sha256').update(project).digest('hex').slice(0, 32);
     const git = new HiddenGit(join(this.#store, name), project);

@@ -36,7 +36,7 @@ To save memory, start the server with a smaller context window:
     src/permissions/    what it may do without asking
     src/sandbox/        the limits for commands
     src/undo/           taking back edits
-    src/photos/         noticing what a command changed
+    src/snapshots/      noticing what a command changed
     src/cli/            the terminal: input, questions, output
     src/shared/utils/   small helpers that belong to no feature
     test/               same folders as src/
@@ -70,9 +70,9 @@ cannot read your other files or secret files, and can write only in the project,
 `.git`. So run `npm install` and `git commit` yourself. On other systems `bash` is off.
 Each system has its own file in `src/sandbox/systems/`.
 
-Before and after each command, the harness takes a photo of the project and shows which
-files the command changed. The photos are in a hidden Git repository in
-`~/.mini-harness/photos`, only on your computer. They leave out secret files, files Git
+Before and after each command, the harness takes a snapshot of the project and shows which
+files the command changed. The snapshots are in a hidden Git repository in
+`~/.mini-harness/snapshots`, only on your computer. They leave out secret files, files Git
 ignores, `node_modules` and new files over 2 MB, and are deleted after 14 days without use.
 
 ## Project instructions

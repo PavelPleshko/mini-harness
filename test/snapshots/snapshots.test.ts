@@ -4,19 +4,19 @@ import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { deleteOldPhotos } from '../../src/photos/delete-old-photos.ts';
-import { Photos } from '../../src/photos/photos.ts';
-import { createFileWatcher } from '../../src/photos/watch-files.ts';
+import { deleteOldSnapshots } from '../../src/snapshots/delete-old-snapshots.ts';
+import { Snapshots } from '../../src/snapshots/snapshots.ts';
+import { createFileWatcher } from '../../src/snapshots/watch-files.ts';
 import { bash } from '../../src/tools/bash.ts';
 
 let project: string;
 let store: string;
-let photos: Photos;
+let snapshots: Snapshots;
 const newFolder = async () => realpath(await mkdtemp(join(tmpdir(), 'mini-harness-')));
 beforeEach(async () => {
   project = await newFolder();
-  store = join(await newFolder(), 'photos');
-  photos = new Photos(project, store);
+  store = join(await newFolder(), 'snapshots');
+  snapshots = new Snapshots(project, store);
 });
 
 async function write(files: Record<string, string>) {
@@ -26,9 +26,9 @@ async function write(files: Record<string, string>) {
   }
 }
 async function changesBy(work: () => Promise<unknown>): Promise<string[]> {
-  const before = await photos.take();
+  const before = await snapshots.take();
   await work();
-  return (await photos.compare(before, await photos.take())).map(({ path, change }) => `${change} ${path}`);
+  return (await snapshots.compare(before, await snapshots.take())).map(({ path, change }) => `${change} ${path}`);
 }
 const hiddenGit = async (...args: string[]) =>
   execFileSync('git', ['--git-dir', join(store, (await readdir(store))[0]!), ...args], { encoding: 'utf8' });
@@ -45,22 +45,22 @@ test('finds created, changed and deleted files', async () => {
 
 test('keeps the exact old content, whatever the project says about line ends', async () => {
   await write({ '.gitattributes': '* text=auto ident\n', 'a.txt': 'one\r\n$Id$\r\n' });
-  const photo = await photos.take();
+  const snapshot = await snapshots.take();
   await rm(join(project, 'a.txt'));
-  assert.equal(await hiddenGit('cat-file', 'blob', `${photo}:a.txt`), 'one\r\n$Id$\r\n');
+  assert.equal(await hiddenGit('cat-file', 'blob', `${snapshot}:a.txt`), 'one\r\n$Id$\r\n');
 });
 
 test('never stores secret files, even when the project asks for them', async () => {
   await write({ '.gitignore': '!.env\n', '.env': 'SECRET', 'app/.ENV.local': 'SECRET', 'k/x.pem': 'SECRET', '.ssh/config': 'SECRET', '.env.example': 'KEY=' });
-  const photo = await photos.take();
-  assert.equal(await hiddenGit('ls-tree', '-r', '--name-only', photo), '.env.example\n.gitignore\n');
+  const snapshot = await snapshots.take();
+  assert.equal(await hiddenGit('ls-tree', '-r', '--name-only', snapshot), '.env.example\n.gitignore\n');
   assert.doesNotMatch(await hiddenGit('cat-file', '--batch-all-objects', '--batch'), /SECRET/);
 });
 
 test('leaves out ignored files, node_modules, big new files and other repositories', async () => {
   await write({ '.gitignore': 'dist/\n', 'dist/a.js': '', 'node_modules/b.js': '', 'big.bin': 'x'.repeat(3_000_000), 'inner/c.js': '' });
   execFileSync('git', ['init', '-q', join(project, 'inner')]);
-  assert.equal(await hiddenGit('ls-tree', '-r', '--name-only', await photos.take()), '.gitignore\n');
+  assert.equal(await hiddenGit('ls-tree', '-r', '--name-only', await snapshots.take()), '.gitignore\n');
 });
 
 test('a known file that grows big is changed, not deleted', async () => {
@@ -87,23 +87,23 @@ test('does not touch the Git repository of the project', async () => {
   await write({ 'staged.txt': 'a', 'new.txt': 'b' });
   git('add', 'staged.txt');
   const index = await readFile(join(project, '.git/index'));
-  await photos.take();
+  await snapshots.take();
   assert.deepEqual(await readFile(join(project, '.git/index')), index);
   assert.equal(git('status', '--porcelain'), 'A  staged.txt\n?? new.txt\n');
 });
 
-test('only you can open the photos', async () => {
-  await photos.take();
+test('only you can open the snapshots', async () => {
+  await snapshots.take();
   assert.equal(((await stat(store)).mode & 0o777).toString(8), '700');
 });
 
-test('refuses a folder that contains the photos', async () => {
-  await assert.rejects(new Photos(dirname(store), store).take(), /too big/);
+test('refuses a folder that contains the snapshots', async () => {
+  await assert.rejects(new Snapshots(dirname(store), store).take(), /too big/);
 });
 
 test('reports what a command changed, also when it fails', async () => {
   const seen: unknown[] = [];
-  const watchFiles = createFileWatcher(photos, { onChanges: (files) => seen.push(files), onProblem: (reason) => seen.push(reason) });
+  const watchFiles = createFileWatcher(snapshots, { onChanges: (files) => seen.push(files), onProblem: (reason) => seen.push(reason) });
   await write({ 'a.txt': 'a' });
   const result = await bash.run({ command: 'mv a.txt b.txt; exit 3' }, { project, watchFiles });
   assert.match(result, /^exit code 3/);
@@ -111,9 +111,9 @@ test('reports what a command changed, also when it fails', async () => {
   assert.deepEqual(seen, [[{ path: 'a.txt', change: 'deleted' }, { path: 'b.txt', change: 'created' }]]);
 });
 
-test('a problem with the photos does not stop the command', async () => {
+test('a problem with the snapshots does not stop the command', async () => {
   const problems: string[] = [];
-  const watchFiles = createFileWatcher(new Photos(dirname(store), store), {
+  const watchFiles = createFileWatcher(new Snapshots(dirname(store), store), {
     onChanges: () => assert.fail(),
     onProblem: (reason) => problems.push(reason),
   });
@@ -121,8 +121,8 @@ test('a problem with the photos does not stop the command', async () => {
   assert.equal(problems.length, 1);
 });
 
-test('deletes only photos that were not used for too long', async () => {
-  await photos.take();
+test('deletes only snapshots that were not used for too long', async () => {
+  await snapshots.take();
   const [used] = await readdir(store);
   const old = join(store, 'a'.repeat(32));
   const other = join(store, 'other');
@@ -132,6 +132,6 @@ test('deletes only photos that were not used for too long', async () => {
     const longAgo = Date.now() / 1000 - 15 * 24 * 60 * 60;
     await utimes(join(folder, 'index'), longAgo, longAgo);
   }
-  await deleteOldPhotos(store, 14);
+  await deleteOldSnapshots(store, 14);
   assert.deepEqual((await readdir(store)).sort(), [used, 'other'].sort());
 });

@@ -3,7 +3,7 @@ import type { Message, Model, Reply, ToolResultBlock, ToolUseBlock } from '../mo
 import { Approval, Permissions } from '../permissions/permissions.ts';
 import { Session } from '../sessions/session.ts';
 import { truncate } from '../shared/utils/truncate.ts';
-import type { WatchFiles } from '../photos/watch-files.ts';
+import type { WatchFiles } from '../snapshots/watch-files.ts';
 import type { Tool } from '../tools/types.ts';
 import type { Edit } from '../undo/reverse-edit.ts';
 import { Repeat, RepeatGuard } from './repeat-guard.ts';

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { formatChanges } from '../../src/cli/format-changes.ts';
-import { FileChange } from '../../src/photos/photos.ts';
+import { FileChange } from '../../src/snapshots/snapshots.ts';
 
 test('lists the files and shortens a long list', () => {
   const files = Array.from({ length: 12 }, (_, index) => ({ path: `${index}.txt`, change: FileChange.DELETED }));
