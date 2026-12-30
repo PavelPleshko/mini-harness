@@ -1,15 +1,20 @@
 #!/usr/bin/env node
 import { existsSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { createCodingAgent } from './agent/coding-agent.ts';
 import { formatCall } from './cli/format-call.ts';
+import { formatChanges } from './cli/format-changes.ts';
 import { formatPlan } from './cli/format-plan.ts';
 import { formatUsage } from './cli/format-usage.ts';
 import { Terminal } from './cli/terminal.ts';
 import { ModelService } from './model/model-service.ts';
 import { getProviderConfig } from './model/providers.ts';
 import { Permissions } from './permissions/permissions.ts';
+import { deleteOldPhotos } from './photos/delete-old-photos.ts';
+import { Photos } from './photos/photos.ts';
+import { createFileWatcher } from './photos/watch-files.ts';
 import { createSession, resumeSession } from './sessions/session-files.ts';
 import { createFileLog } from './shared/utils/log.ts';
 import { tidyFolder } from './shared/utils/tidy-folder.ts';
@@ -19,12 +24,14 @@ const HOME = resolve(import.meta.dirname, '..');
 const ENV_FILE = join(HOME, '.env');
 const LOGS_FOLDER = join(HOME, 'logs');
 const SESSIONS_FOLDER = join(HOME, 'sessions');
+const PHOTOS_FOLDER = join(homedir(), '.mini-harness', 'photos');
 const KEEP_LOGS_DAYS = 14;
+const KEEP_PHOTOS_DAYS = 14;
 const KEEP_CHATS_DAYS = 90;
 
 async function main() {
   if (existsSync(ENV_FILE)) process.loadEnvFile(ENV_FILE);
-  tidyUp();
+  await tidyUp();
   const { file, log } = createFileLog(LOGS_FOLDER);
   const config = getProviderConfig(process.env.PROVIDER);
   const apiKey = config.apiKeyName ? process.env[config.apiKeyName] : undefined;
@@ -57,6 +64,10 @@ async function main() {
       onToolCall: (call) => terminal.writeLine(formatCall(call)),
       onSummary: (summary) => terminal.writeLine(`--- Summary, replaces the chat so far ---\n${summary}\n---`),
       onEdit: history.record,
+      watchFiles: createFileWatcher(new Photos(project, PHOTOS_FOLDER), {
+        onChanges: (files) => terminal.writeLine(formatChanges(files)),
+        onProblem: (reason) => terminal.writeLine(`  Could not check which files changed: ${reason}`),
+      }),
       onSubagentToolCall: (call) => terminal.writeLine(formatCall(call).replace(/^/gm, '  | ')),
       onSubagentFinish: (tokens) =>
         terminal.writeLine(`  | done, its context: ${tokens.toLocaleString('en-US')} tokens`),
@@ -106,12 +117,13 @@ async function main() {
   }
 }
 
-function tidyUp() {
+async function tidyUp() {
   try {
     tidyFolder(LOGS_FOLDER, KEEP_LOGS_DAYS);
     tidyFolder(SESSIONS_FOLDER, KEEP_CHATS_DAYS);
+    await deleteOldPhotos(PHOTOS_FOLDER, KEEP_PHOTOS_DAYS);
   } catch (error) {
-    console.error(`Could not tidy up old logs and chats: ${messageOf(error)}`);
+    console.error(`Could not tidy up old logs, chats and photos: ${messageOf(error)}`);
   }
 }
 

@@ -3,6 +3,7 @@ import type { Message, Model, Reply, ToolResultBlock, ToolUseBlock } from '../mo
 import { Approval, Permissions } from '../permissions/permissions.ts';
 import { Session } from '../sessions/session.ts';
 import { truncate } from '../shared/utils/truncate.ts';
+import type { WatchFiles } from '../photos/watch-files.ts';
 import type { Tool } from '../tools/types.ts';
 import type { Edit } from '../undo/reverse-edit.ts';
 import { Repeat, RepeatGuard } from './repeat-guard.ts';
@@ -31,6 +32,7 @@ type AgentOptions = {
   onToolCall?: (call: ToolUseBlock) => void;
   onSummary?: (summary: string) => void;
   onEdit?: (edit: Edit) => void;
+  watchFiles?: WatchFiles;
   permissions?: Permissions;
 };
 
@@ -48,6 +50,7 @@ export class Agent {
   #contextWindow: number;
   #onSummary: (summary: string) => void;
   #onEdit: ((edit: Edit) => void) | undefined;
+  #watchFiles: WatchFiles | undefined;
   #measured = { tokens: 0, messages: 0 };
 
   constructor(model: Model, options: AgentOptions) {
@@ -65,6 +68,7 @@ export class Agent {
     this.#permissions = permissions;
     this.#onSummary = onSummary;
     this.#onEdit = options.onEdit;
+    this.#watchFiles = options.watchFiles;
     this.#session = session;
     this.#contextWindow = contextWindow;
   }
@@ -174,6 +178,7 @@ export class Agent {
         project: this.#project,
         signal,
         onEdit: this.#onEdit,
+        watchFiles: this.#watchFiles,
       });
       return { ...result, content: truncate(output, MAX_RESULT_LENGTH) };
     } catch (error) {
