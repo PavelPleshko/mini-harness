@@ -17,12 +17,12 @@ export const bash = defineTool({
     command: { type: 'string', description: 'The command to run' },
   },
   approval: Approval.PER_INPUT,
-  async run({ command }, { project, signal, watchFiles = (work) => work() }) {
+  async run({ command }, { project, signal, trackChanges = (work) => work() }) {
     const root = await realpath(project);
     const temp = await realpath(await mkdtemp(join(tmpdir(), 'mini-harness-')));
     try {
       const commandLine = sandboxed(command, { project: root, temp });
-      const { outcome, output } = await watchFiles(() =>
+      const { outcome, output } = await trackChanges(() =>
         runCommand(commandLine, {
           cwd: root,
           signal,

@@ -1,7 +1,7 @@
 import { createSystemPrompt } from '../context/system-prompt.ts';
 import type { Model, ToolUseBlock } from '../model/types.ts';
 import type { Permissions } from '../permissions/permissions.ts';
-import type { WatchFiles } from '../snapshots/watch-files.ts';
+import type { TrackChanges } from '../snapshots/track-changes.ts';
 import type { Session } from '../sessions/session.ts';
 import type { Edit } from '../undo/reverse-edit.ts';
 import { tools } from '../tools/index.ts';
@@ -19,7 +19,7 @@ type CodingAgentOptions = {
   onToolCall?: (call: ToolUseBlock) => void;
   onSummary?: (summary: string) => void;
   onEdit?: (edit: Edit) => void;
-  watchFiles?: WatchFiles;
+  trackChanges?: TrackChanges;
   onSubagentToolCall?: (call: ToolUseBlock) => void;
   onSubagentFinish?: (tokens: number) => void;
 };

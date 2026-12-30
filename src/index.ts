@@ -14,7 +14,7 @@ import { getProviderConfig } from './model/providers.ts';
 import { Permissions } from './permissions/permissions.ts';
 import { deleteOldSnapshots } from './snapshots/delete-old-snapshots.ts';
 import { Snapshots } from './snapshots/snapshots.ts';
-import { createFileWatcher } from './snapshots/watch-files.ts';
+import { createChangeTracker } from './snapshots/track-changes.ts';
 import { createSession, resumeSession } from './sessions/session-files.ts';
 import { createFileLog } from './shared/utils/log.ts';
 import { tidyFolder } from './shared/utils/tidy-folder.ts';
@@ -64,7 +64,7 @@ async function main() {
       onToolCall: (call) => terminal.writeLine(formatCall(call)),
       onSummary: (summary) => terminal.writeLine(`--- Summary, replaces the chat so far ---\n${summary}\n---`),
       onEdit: history.record,
-      watchFiles: createFileWatcher(new Snapshots(project, SNAPSHOTS_FOLDER), {
+      trackChanges: createChangeTracker(new Snapshots(project, SNAPSHOTS_FOLDER), {
         onChanges: (files) => terminal.writeLine(formatChanges(files)),
         onProblem: (reason) => terminal.writeLine(`  Could not check which files changed: ${reason}`),
       }),

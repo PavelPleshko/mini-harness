@@ -1,12 +1,12 @@
 import type { Approval } from '../permissions/permissions.ts';
-import type { WatchFiles } from '../snapshots/watch-files.ts';
+import type { TrackChanges } from '../snapshots/track-changes.ts';
 import type { Edit } from '../undo/reverse-edit.ts';
 
 export type ToolContext = {
   project: string;
   signal?: AbortSignal | undefined;
   onEdit?: ((edit: Edit) => void) | undefined;
-  watchFiles?: WatchFiles | undefined;
+  trackChanges?: TrackChanges | undefined;
 };
 
 export interface Tool {

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { deleteOldSnapshots } from '../../src/snapshots/delete-old-snapshots.ts';
 import { Snapshots } from '../../src/snapshots/snapshots.ts';
-import { createFileWatcher } from '../../src/snapshots/watch-files.ts';
+import { createChangeTracker } from '../../src/snapshots/track-changes.ts';
 import { bash } from '../../src/tools/bash.ts';
 
 let project: string;
@@ -103,21 +103,21 @@ test('refuses a folder that contains the snapshots', async () => {
 
 test('reports what a command changed, also when it fails', async () => {
   const seen: unknown[] = [];
-  const watchFiles = createFileWatcher(snapshots, { onChanges: (files) => seen.push(files), onProblem: (reason) => seen.push(reason) });
+  const trackChanges = createChangeTracker(snapshots, { onChanges: (files) => seen.push(files), onProblem: (reason) => seen.push(reason) });
   await write({ 'a.txt': 'a' });
-  const result = await bash.run({ command: 'mv a.txt b.txt; exit 3' }, { project, watchFiles });
+  const result = await bash.run({ command: 'mv a.txt b.txt; exit 3' }, { project, trackChanges });
   assert.match(result, /^exit code 3/);
-  await bash.run({ command: 'true' }, { project, watchFiles });
+  await bash.run({ command: 'true' }, { project, trackChanges });
   assert.deepEqual(seen, [[{ path: 'a.txt', change: 'deleted' }, { path: 'b.txt', change: 'created' }]]);
 });
 
 test('a problem with the snapshots does not stop the command', async () => {
   const problems: string[] = [];
-  const watchFiles = createFileWatcher(new Snapshots(dirname(store), store), {
+  const trackChanges = createChangeTracker(new Snapshots(dirname(store), store), {
     onChanges: () => assert.fail(),
     onProblem: (reason) => problems.push(reason),
   });
-  assert.equal(await watchFiles(async () => 'done'), 'done');
+  assert.equal(await trackChanges(async () => 'done'), 'done');
   assert.equal(problems.length, 1);
 });
 
