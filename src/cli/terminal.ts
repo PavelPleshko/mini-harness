@@ -1,11 +1,13 @@
-import { once } from 'node:events';
-import { createInterface } from 'node:readline/promises';
+import { createInterface, type Interface } from 'node:readline';
 import { Answer, Approval } from '../permissions/permissions.ts';
 import type { Tool } from '../tools/types.ts';
 
 const DIM = '\x1b[2m';
 const NORMAL = '\x1b[0m';
 const CLEAR_LINE = '\r\x1b[K';
+const MARK_PASTES = '\x1b[?2004h';
+const STOP_MARKING_PASTES = '\x1b[?2004l';
+const PROMPT = '> ';
 
 const ANSWERS: Record<string, Answer> = {
   y: Answer.YES,
@@ -14,18 +16,68 @@ const ANSWERS: Record<string, Answer> = {
   always: Answer.ALWAYS,
 };
 
+type Streams = { input?: NodeJS.ReadableStream; output?: NodeJS.WritableStream & { isTTY?: boolean } };
+
 export class Terminal {
-  #readline = createInterface({ input: process.stdin, output: process.stdout, prompt: '> ' });
-  #lines = this.#readline[Symbol.asyncIterator]();
+  #output: NonNullable<Streams['output']>;
+  #readline: Interface;
+  #parts: string[] = [];
+  #pasting = false;
+  #hasPaste = false;
+  #messages: string[] = [];
+  #onMessage = () => {};
+  #onAnswer: ((typed: string) => void) | undefined;
   #open = true;
   #midLine = false;
   #statusShown = false;
   #work: AbortController | undefined;
-  #closed = once(this.#readline, 'close').then(() => 'no');
 
-  constructor() {
-    this.#readline.on('close', () => (this.#open = false));
+  constructor({ input = process.stdin, output = process.stdout }: Streams = {}) {
+    this.#output = output;
+    this.#readline = createInterface({ input, output, prompt: PROMPT });
+    this.#readline.on('line', (line) => this.#receive(line));
+    this.#readline.on('close', () => this.#finish());
     this.#readline.on('SIGINT', () => this.#interrupt());
+    if (!output.isTTY) return;
+
+    output.write(MARK_PASTES);
+    process.once('exit', this.#stopMarkingPastes);
+    input.on('keypress', (_, key?: { name?: string }) => {
+      if (key?.name === 'paste-start') this.#pasting = this.#hasPaste = true;
+      if (key?.name === 'paste-end') this.#pasting = false;
+    });
+  }
+
+  #stopMarkingPastes = () => {
+    this.#output.write(STOP_MARKING_PASTES);
+  };
+
+  #receive(line: string) {
+    const continues = !this.#onAnswer && line.endsWith('\\');
+    this.#parts.push(continues && !this.#pasting ? line.slice(0, -1) : line);
+    if (this.#pasting || continues) return;
+
+    const text = this.#parts.join('\n');
+    const pasted = this.#hasPaste;
+    this.#parts = [];
+    this.#hasPaste = false;
+    if (!this.#onAnswer) {
+      this.#messages.push(text);
+      this.#onMessage();
+    } else if (pasted) {
+      this.writeLine('  Pasted text cannot answer this, so it was ignored. Please type your answer.');
+      this.#readline.prompt();
+    } else {
+      this.#onAnswer(text);
+    }
+  }
+
+  #finish() {
+    this.#open = false;
+    if (this.#parts.length > 0) this.#messages.push(this.#parts.join('\n'));
+    this.#parts = [];
+    this.#onAnswer?.('');
+    this.#onMessage();
   }
 
   #interrupt() {
@@ -43,22 +95,22 @@ export class Terminal {
   }
 
   showStatus(text: string) {
-    if (!process.stdout.isTTY) return;
+    if (!this.#output.isTTY) return;
     if (this.#midLine) this.write('\n');
     this.#clearStatus();
-    process.stdout.write(`${DIM}${text}${NORMAL}`);
+    this.#output.write(`${DIM}${text}${NORMAL}`);
     this.#statusShown = true;
   }
 
   #clearStatus() {
-    if (this.#statusShown) process.stdout.write(CLEAR_LINE);
+    if (this.#statusShown) this.#output.write(CLEAR_LINE);
     this.#statusShown = false;
   }
 
   write = (text: string) => {
     if (!text) return;
     this.#clearStatus();
-    process.stdout.write(text.replace(/[^\P{Cc}\n\t]/gu, ''));
+    this.#output.write(text.replace(/[^\P{Cc}\n\t]/gu, ''));
     this.#midLine = !text.endsWith('\n');
   };
 
@@ -68,10 +120,14 @@ export class Terminal {
   }
 
   async *lines() {
-    if (this.#open) this.#readline.prompt();
-    for await (const line of this.#lines) {
-      if (line.trim()) yield line;
+    while (true) {
       if (this.#open) this.#readline.prompt();
+      while (this.#messages.length === 0) {
+        if (!this.#open) return;
+        await new Promise<void>((resolve) => (this.#onMessage = resolve));
+      }
+      const message = this.#messages.shift()!;
+      if (message.trim()) yield message;
     }
   }
 
@@ -85,14 +141,22 @@ export class Terminal {
   }
 
   async #ask(question: string, signal?: AbortSignal): Promise<Answer> {
-    if (!this.#open) return Answer.NO;
-    const answer = this.#readline.question(question, { signal }).catch(() => 'no');
-    const typed = await Promise.race([answer, this.#closed]);
+    if (!this.#open || signal?.aborted) return Answer.NO;
+    const cancel = () => this.#onAnswer?.('');
+    signal?.addEventListener('abort', cancel, { once: true });
+    this.#readline.setPrompt(question);
+    this.#readline.prompt(true);
+    const typed = await new Promise<string>((resolve) => (this.#onAnswer = resolve));
+    signal?.removeEventListener('abort', cancel);
+    this.#onAnswer = undefined;
+    this.#readline.setPrompt(PROMPT);
     return ANSWERS[typed.trim().toLowerCase()] ?? Answer.NO;
   }
 
   close() {
     this.#clearStatus();
+    if (this.#output.isTTY) this.#stopMarkingPastes();
+    process.off('exit', this.#stopMarkingPastes);
     this.#readline.close();
   }
 }
