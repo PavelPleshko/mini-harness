@@ -19,6 +19,8 @@ Then:
     npm run eval                    # score the agent, about 10 minutes
     npm install && npm run check   # check the types
 
+Pasted text of several lines is one message. To type several lines, end a line with `\`.
+
 To save memory, start the server with a smaller context window:
 
     OLLAMA_CONTEXT_LENGTH=32768 OLLAMA_FLASH_ATTENTION=1 OLLAMA_KV_CACHE_TYPE=q8_0 ollama serve
