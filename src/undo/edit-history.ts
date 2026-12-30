@@ -12,7 +12,14 @@ export const Effect = {
 } as const;
 export type Effect = (typeof Effect)[keyof typeof Effect];
 
-export type Plan = { path: string; effect: Effect; changes: string[]; kept: string[]; apply: () => Promise<void> };
+export type Plan = {
+  path: string;
+  effect: Effect;
+  changes: string[];
+  kept: string[];
+  skipped: string[];
+  apply: () => Promise<void>;
+};
 
 export class EditHistory {
   #project: string;
@@ -37,22 +44,33 @@ export class EditHistory {
   }
 
   async #plan(from: Edit[], to: Edit[]): Promise<Plan | undefined> {
-    const edit = from.at(-1);
-    if (!edit) return undefined;
+    const skipped: string[] = [];
+    for (const edit of from.toReversed()) {
+      const now = await this.#read(edit.path);
+      const isGone = now === null && edit.after !== null;
+      if (!isGone) return this.#planEdit(edit, now, skipped, from, to);
+      skipped.push(edit.path);
+    }
+    const [path] = skipped;
+    return path ? { path, effect: Effect.GONE, changes: [], kept: [], skipped, apply: async () => {} } : undefined;
+  }
+
+  async #planEdit(edit: Edit, now: FileText, skipped: string[], from: Edit[], to: Edit[]): Promise<Plan> {
     const { path } = edit;
-    const now = await this.#read(path);
-    const isGone = now === null && edit.before !== null && edit.after !== null;
-    const { text, changes, kept } = isGone ? { text: now, changes: [], kept: [] } : await reverseEdit(edit, now);
+    const { text, changes, kept } = await reverseEdit(edit, now);
 
     const apply = async () => {
       if ((await this.#read(path)) !== now) throw new Error(`${path} was changed again, so nothing was done`);
-      if (text !== now) {
-        await this.#write(path, text);
-        to.push({ path, before: now, after: text });
+      const position = from.lastIndexOf(edit);
+      if (text === now) {
+        from.splice(position, 1);
+        return;
       }
-      from.pop();
+      await this.#write(path, text);
+      to.push({ path, before: now, after: text });
+      from.splice(position);
     };
-    return { path, effect: isGone ? Effect.GONE : effectOf(now, text), changes, kept, apply };
+    return { path, effect: effectOf(now, text), changes, kept, skipped, apply };
   }
 
   async #read(path: string): Promise<FileText> {

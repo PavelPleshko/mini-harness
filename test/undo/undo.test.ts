@@ -105,32 +105,92 @@ test('refuses when the file changed after the plan was shown', async () => {
   assert.equal(await read(), 'newer\n');
 });
 
-test('skips an edit in a file you deleted, so older edits can still be undone', async () => {
-  await writeFile(join(project, 'other.txt'), 'old');
-  await editFile.run({ path: 'other.txt', old_text: 'old', new_text: 'new' }, { project, onEdit: history.record });
+const other = () => readFile(join(project, 'other.txt'), 'utf8');
+async function editOther(from: string, to: string) {
+  await writeFile(join(project, 'other.txt'), from);
+  await editFile.run({ path: 'other.txt', old_text: from, new_text: to }, { project, onEdit: history.record });
+}
+
+test('skips all edits in a file you deleted and offers the next one', async () => {
+  await editOther('old', 'new');
+  await write('one\n');
+  await edit('one', 'two');
+  await edit('two', 'three');
+  await rm(join(project, 'list.txt'));
+
+  const plan = (await history.planUndo())!;
+  assert.deepEqual([plan.path, plan.skipped], ['other.txt', ['list.txt', 'list.txt']]);
+  await plan.apply();
+  assert.equal(await other(), 'old');
+  await assert.rejects(read(), { code: 'ENOENT' }, 'your deletion stays');
+  assert.equal(await history.planUndo(), undefined);
+});
+
+test('skipped edits below the next one stay until it is their turn', async () => {
+  await write('one\n');
+  await edit('one', 'two');
+  await editOther('old', 'new');
+  await edit('two', 'three');
+  await rm(join(project, 'list.txt'));
+
+  const plan = (await history.planUndo())!;
+  assert.deepEqual([plan.path, plan.skipped], ['other.txt', ['list.txt']]);
+  await plan.apply();
+  assert.deepEqual((await history.planUndo())!.skipped, ['list.txt']);
+});
+
+test('skipped edits are not lost when you say no and bring the file back', async () => {
+  await editOther('old', 'new');
+  await write('one\n');
+  await edit('one', 'two');
+  await rm(join(project, 'list.txt'));
+  await history.planUndo();
+
+  await write('two\n');
+  await undo();
+  assert.equal(await read(), 'one\n');
+  assert.equal(await other(), 'new');
+});
+
+test('when only skipped edits are left, nothing happens and none are lost', async () => {
   await write('one\n');
   await edit('one', 'two');
   await rm(join(project, 'list.txt'));
 
   const plan = (await history.planUndo())!;
-  assert.deepEqual([plan.path, plan.effect], ['list.txt', Effect.GONE]);
+  assert.deepEqual([plan.effect, plan.skipped], [Effect.GONE, ['list.txt']]);
   await plan.apply();
-  await assert.rejects(read(), { code: 'ENOENT' }, 'your deletion stays');
 
+  await write('two\n');
   await undo();
-  assert.equal(await readFile(join(project, 'other.txt'), 'utf8'), 'old');
-  assert.equal(await history.planUndo(), undefined);
+  assert.equal(await read(), 'one\n');
+});
+
+test('an edit with nothing left to undo does not take the skipped ones with it', async () => {
+  await editOther('old', 'new');
+  await writeFile(join(project, 'other.txt'), 'mine');
+  await write('one\n');
+  await edit('one', 'two');
+  await rm(join(project, 'list.txt'));
+
+  const plan = (await history.planUndo())!;
+  assert.deepEqual([plan.path, plan.effect], ['other.txt', Effect.NOTHING]);
+  await plan.apply();
+  assert.deepEqual((await history.planUndo())!.skipped, ['list.txt']);
 });
 
 test('redo also skips a file you deleted', async () => {
   await write('one\n');
   await edit('one', 'two');
+  await editOther('old', 'new');
+  await undo();
   await undo();
   await rm(join(project, 'list.txt'));
+
   const plan = (await history.planRedo())!;
-  assert.equal(plan.effect, Effect.GONE);
+  assert.deepEqual([plan.path, plan.skipped], ['other.txt', ['list.txt']]);
   await plan.apply();
-  assert.equal(await history.planRedo(), undefined);
+  assert.equal(await other(), 'new');
 });
 
 test('text that looks like a conflict is kept as it is', async () => {
@@ -172,15 +232,12 @@ test('an empty file can be created and undone', async () => {
   assert.equal(await exists(), false);
 });
 
-test('undo has nothing to do when you already deleted the created file', async () => {
-  await write('one\n');
+test('skips a created file and its edits when you deleted it', async () => {
+  await createFile.run({ path: 'list.txt', text: 'one\n' }, { project, onEdit: history.record });
   await edit('one', 'two');
   await rm(join(project, 'list.txt'));
-  await create('new\n');
-  await rm(join(project, 'list.txt'));
   const plan = (await history.planUndo())!;
-  assert.equal(plan.effect, 'nothing');
-  await plan.apply();
+  assert.deepEqual([plan.effect, plan.skipped], [Effect.GONE, ['list.txt', 'list.txt']]);
 });
 
 test('redo does not overwrite a file you made in the meantime', async () => {
