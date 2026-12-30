@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { editFile } from '../../src/tools/edit-file.ts';
 import { writeFile as createFile } from '../../src/tools/write-file.ts';
-import { EditHistory } from '../../src/undo/edit-history.ts';
+import { EditHistory, Effect } from '../../src/undo/edit-history.ts';
 
 let project: string;
 let history: EditHistory;
@@ -105,11 +105,32 @@ test('refuses when the file changed after the plan was shown', async () => {
   assert.equal(await read(), 'newer\n');
 });
 
-test('explains a deleted file', async () => {
+test('skips an edit in a file you deleted, so older edits can still be undone', async () => {
+  await writeFile(join(project, 'other.txt'), 'old');
+  await editFile.run({ path: 'other.txt', old_text: 'old', new_text: 'new' }, { project, onEdit: history.record });
   await write('one\n');
   await edit('one', 'two');
   await rm(join(project, 'list.txt'));
-  await assert.rejects(history.planUndo(), /list\.txt no longer exists/);
+
+  const plan = (await history.planUndo())!;
+  assert.deepEqual([plan.path, plan.effect], ['list.txt', Effect.GONE]);
+  await plan.apply();
+  await assert.rejects(read(), { code: 'ENOENT' }, 'your deletion stays');
+
+  await undo();
+  assert.equal(await readFile(join(project, 'other.txt'), 'utf8'), 'old');
+  assert.equal(await history.planUndo(), undefined);
+});
+
+test('redo also skips a file you deleted', async () => {
+  await write('one\n');
+  await edit('one', 'two');
+  await undo();
+  await rm(join(project, 'list.txt'));
+  const plan = (await history.planRedo())!;
+  assert.equal(plan.effect, Effect.GONE);
+  await plan.apply();
+  assert.equal(await history.planRedo(), undefined);
 });
 
 test('text that looks like a conflict is kept as it is', async () => {

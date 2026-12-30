@@ -3,7 +3,13 @@ import { dirname } from 'node:path';
 import { writableInProject } from '../tools/inside-project.ts';
 import { reverseEdit, type Edit, type FileText } from './reverse-edit.ts';
 
-export const Effect = { NOTHING: 'nothing', CHANGE: 'change', CREATE: 'create', DELETE: 'delete' } as const;
+export const Effect = {
+  NOTHING: 'nothing',
+  CHANGE: 'change',
+  CREATE: 'create',
+  DELETE: 'delete',
+  GONE: 'gone',
+} as const;
 export type Effect = (typeof Effect)[keyof typeof Effect];
 
 export type Plan = { path: string; effect: Effect; changes: string[]; kept: string[]; apply: () => Promise<void> };
@@ -35,8 +41,8 @@ export class EditHistory {
     if (!edit) return undefined;
     const { path } = edit;
     const now = await this.#read(path);
-    if (now === null && edit.before !== null && edit.after !== null) throw new Error(`${path} no longer exists`);
-    const { text, changes, kept } = await reverseEdit(edit, now);
+    const isGone = now === null && edit.before !== null && edit.after !== null;
+    const { text, changes, kept } = isGone ? { text: now, changes: [], kept: [] } : await reverseEdit(edit, now);
 
     const apply = async () => {
       if ((await this.#read(path)) !== now) throw new Error(`${path} was changed again, so nothing was done`);
@@ -46,7 +52,7 @@ export class EditHistory {
       }
       from.pop();
     };
-    return { path, effect: effectOf(now, text), changes, kept, apply };
+    return { path, effect: isGone ? Effect.GONE : effectOf(now, text), changes, kept, apply };
   }
 
   async #read(path: string): Promise<FileText> {

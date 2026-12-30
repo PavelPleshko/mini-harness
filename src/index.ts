@@ -67,7 +67,7 @@ async function main() {
     const change = async (name: string, plan: Plan | undefined, signal: AbortSignal) => {
       if (!plan) return terminal.writeLine(`Nothing to ${name}\n`);
       terminal.writeLine(formatPlan(plan));
-      if (plan.effect === Effect.NOTHING) {
+      if (plan.effect === Effect.NOTHING || plan.effect === Effect.GONE) {
         await plan.apply();
         return terminal.writeLine(`Nothing left to ${name} in this edit\n`);
       }
