@@ -35,8 +35,10 @@ export class EditHistory {
     if (!edit) return undefined;
     const { path } = edit;
     const now = await this.#read(path);
-    if (now === null && edit.before !== null && edit.after !== null) throw new Error(`${path} no longer exists`);
-    const { text, changes, kept } = await reverseEdit(edit, now);
+    const deletedEditedFile = now === null && edit.before !== null && edit.after !== null;
+    const { text, changes, kept } = deletedEditedFile
+      ? { text: now, changes: [`${path} was deleted; nothing to undo.`], kept: [] }
+      : await reverseEdit(edit, now);
 
     const apply = async () => {
       if ((await this.#read(path)) !== now) throw new Error(`${path} was changed again, so nothing was done`);

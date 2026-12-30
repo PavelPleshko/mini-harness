@@ -105,11 +105,42 @@ test('refuses when the file changed after the plan was shown', async () => {
   assert.equal(await read(), 'newer\n');
 });
 
-test('explains a deleted file', async () => {
-  await write('one\n');
-  await edit('one', 'two');
-  await rm(join(project, 'list.txt'));
-  await assert.rejects(history.planUndo(), /list\.txt no longer exists/);
+test('undo skips a deleted edited file and continues to the previous edit', async () => {
+  await writeFile(join(project, 'a.js'), 'before a\n');
+  history.record({ path: 'a.js', before: 'before a\n', after: 'after a\n' });
+  await writeFile(join(project, 'b.js'), 'before b\n');
+  history.record({ path: 'b.js', before: 'before b\n', after: 'after b\n' });
+  await rm(join(project, 'b.js'));
+
+  const deleted = (await history.planUndo())!;
+  assert.equal(deleted.effect, 'nothing');
+  assert.match(deleted.changes[0]!, /b\.js was deleted/);
+  await deleted.apply();
+  await assert.rejects(readFile(join(project, 'b.js'), 'utf8'), { code: 'ENOENT' });
+
+  const previous = (await history.planUndo())!;
+  assert.equal(previous.path, 'a.js');
+  await previous.apply();
+  assert.equal(await readFile(join(project, 'a.js'), 'utf8'), 'before a\n');
+});
+
+test('redo skips an edited file deleted after undo', async () => {
+  await writeFile(join(project, 'a.js'), 'before a\n');
+  history.record({ path: 'a.js', before: 'before a\n', after: 'after a\n' });
+  await writeFile(join(project, 'b.js'), 'before b\n');
+  history.record({ path: 'b.js', before: 'before b\n', after: 'after b\n' });
+  await writeFile(join(project, 'b.js'), 'after b\n');
+  await undo();
+  await writeFile(join(project, 'a.js'), 'after a\n');
+  await undo();
+  await redo();
+  await rm(join(project, 'b.js'));
+
+  const deleted = (await history.planRedo())!;
+  assert.equal(deleted.effect, 'nothing');
+  assert.match(deleted.changes[0]!, /b\.js was deleted/);
+  await deleted.apply();
+  assert.equal(await history.planRedo(), undefined);
 });
 
 test('text that looks like a conflict is kept as it is', async () => {
