@@ -72,7 +72,8 @@ Put an `AGENTS.md` file in the project's root folder. Its text is added to the s
 prompt, so the agent sees it with every request.
 
 ## Saved chats
-Every chat is saved in `sessions/`, including the text of files the agent read. When the
+Every chat is saved in `sessions/`, including the text of files the agent read. Chats are
+deleted 90 days after their last use, logs after 14 days. When the
 context is 75% full, the older part is replaced by a summary. `/compact` does it right
 away. If you start Ollama with a different context size, set `CONTEXT_WINDOW` to match.
 

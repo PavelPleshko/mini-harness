@@ -12,15 +12,19 @@ import { getProviderConfig } from './model/providers.ts';
 import { Permissions } from './permissions/permissions.ts';
 import { createSession, resumeSession } from './sessions/session-files.ts';
 import { createFileLog } from './shared/utils/log.ts';
+import { tidyFolder } from './shared/utils/tidy-folder.ts';
 import { EditHistory, Effect, type Plan } from './undo/edit-history.ts';
 
 const HOME = resolve(import.meta.dirname, '..');
 const ENV_FILE = join(HOME, '.env');
 const LOGS_FOLDER = join(HOME, 'logs');
 const SESSIONS_FOLDER = join(HOME, 'sessions');
+const KEEP_LOGS_DAYS = 14;
+const KEEP_CHATS_DAYS = 90;
 
 async function main() {
   if (existsSync(ENV_FILE)) process.loadEnvFile(ENV_FILE);
+  tidyUp();
   const { file, log } = createFileLog(LOGS_FOLDER);
   const config = getProviderConfig(process.env.PROVIDER);
   const apiKey = config.apiKeyName ? process.env[config.apiKeyName] : undefined;
@@ -99,6 +103,15 @@ async function main() {
     }
   } finally {
     terminal.close();
+  }
+}
+
+function tidyUp() {
+  try {
+    tidyFolder(LOGS_FOLDER, KEEP_LOGS_DAYS);
+    tidyFolder(SESSIONS_FOLDER, KEEP_CHATS_DAYS);
+  } catch (error) {
+    console.error(`Could not tidy up old logs and chats: ${messageOf(error)}`);
   }
 }
 
