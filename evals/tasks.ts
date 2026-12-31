@@ -49,6 +49,19 @@ const catalog = (changed?: number) =>
     product(index + 1, index + 1 === changed ? 49 : 10 + (index % 7)),
   ).join('\n')}\n];\n`;
 
+const helper = (number: number) =>
+  `export function rule${number}(order) {\n  const label = 'rule ${number}';\n  return { label, items: order.items.length };\n}\n`;
+const helpers = (from: number, count: number) => Array.from({ length: count }, (_, index) => helper(from + index)).join('\n');
+const shopRules = (comparison: string) => `${helpers(1, 300)}
+export function shippingCost(order) {
+  const sum = order.items.reduce((result, item) => result + item.price * item.quantity, 0);
+  const limit = order.country === 'DE' ? 50 : 100;
+  if (sum ${comparison} limit) return 0;
+  return order.country === 'DE' ? 5 : 15;
+}
+
+${helpers(301, 300)}`;
+
 const unchanged = (files: Files, original: Files) => assert.deepEqual(files, original, 'files were changed');
 
 export const tasks: EvalTask[] = [
@@ -175,5 +188,21 @@ export const slugify = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').
       assert.ok(files['src/catalog.js'] === catalog(450), 'the price is wrong, or something else changed');
     },
     solution: { files: { 'src/catalog.js': catalog(450) } },
+  },
+  {
+    name: 'middle-of-large-file',
+    prompt:
+      'shippingCost() in src/rules.js is wrong when the order is worth exactly the limit: shipping should be free then, ' +
+      'but it still costs money. Fix it.',
+    files: { 'package.json': PACKAGE, 'src/rules.js': shopRules('>') },
+    async check({ files, run }) {
+      const script = `import { shippingCost } from './src/rules.js';
+        const cost = (country, price) => shippingCost({ country, items: [{ price, quantity: 1 }] });
+        console.log([cost('DE', 49), cost('DE', 50), cost('FR', 99), cost('FR', 100), cost('FR', 101)].join());`;
+      assert.equal(await run(script), '5,0,15,0,0');
+      const rest = (text = '') => text.replace(/export function shippingCost[^]*?\n}\n/, '');
+      assert.ok(rest(files['src/rules.js']) === rest(shopRules('>')), 'something else in the file was changed');
+    },
+    solution: { files: { 'src/rules.js': shopRules('>=') } },
   },
 ];
