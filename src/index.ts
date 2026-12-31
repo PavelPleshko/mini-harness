@@ -19,6 +19,7 @@ import { createSession, resumeSession } from './sessions/session-files.ts';
 import { createFileLog } from './shared/utils/log.ts';
 import { tidyFolder } from './shared/utils/tidy-folder.ts';
 import { describeForModel } from './undo/describe-for-model.ts';
+import { stepOfCommand } from './undo/step-of-command.ts';
 import { EditHistory, Effect, type Plan } from './undo/edit-history.ts';
 
 const HOME = resolve(import.meta.dirname, '..');
@@ -44,6 +45,7 @@ async function main() {
     options: { continue: { type: 'boolean', default: false } },
   });
   const resumed = values.continue ? resumeSession(SESSIONS_FOLDER, project) : undefined;
+  const session = resumed ?? createSession(SESSIONS_FOLDER, project);
 
   const terminal = new Terminal();
   try {
@@ -53,13 +55,19 @@ async function main() {
       log,
       onRetry: (waitMs) => terminal.showStatus(`The model is busy. Trying again in ${waitMs / 1000}s…`),
     });
-    const history = new EditHistory(project);
+    const history = new EditHistory(project, session.resumedPiles, (change) => {
+      try {
+        session.saveHistory(change);
+      } catch (error) {
+        terminal.writeLine(`  Could not save this for /undo after a restart: ${messageOf(error)}`);
+      }
+    });
     const agent = await createCodingAgent({
       model,
       project,
       contextWindow,
       permissions: new Permissions(terminal.askPermission),
-      session: resumed ?? createSession(SESSIONS_FOLDER, project),
+      session,
       onRequest: () => terminal.showStatus('Thinking…'),
       onText: terminal.write,
       onToolCall: (call) => terminal.writeLine(formatCall(call)),
@@ -68,11 +76,7 @@ async function main() {
       trackChanges: createChangeTracker(new Snapshots(project, SNAPSHOTS_FOLDER), {
         onChanges: (command, files) => {
           terminal.writeLine(formatChanges(files));
-          history.recordStep({
-            command,
-            edits: files.flatMap(({ edit }) => edit ?? []),
-            cannotUndo: files.filter(({ edit }) => !edit).map(({ path }) => path),
-          });
+          history.recordStep(stepOfCommand(command, files));
         },
         onProblem: (reason) => terminal.writeLine(`  Could not check which files changed: ${reason}`),
       }),

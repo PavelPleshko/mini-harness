@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Message } from '../model/types.ts';
+import { changePiles, NO_STEPS, type Piles } from '../undo/piles.ts';
+import { limitSize } from './limit-size.ts';
 import { Session, type SessionChange } from './session.ts';
 
 type Entry = { kind: 'start'; project: string } | SessionChange;
@@ -32,18 +34,31 @@ export function resumeSession(folder: string, project: string): Session | undefi
     if (start?.kind !== 'start' || start.project !== project) continue;
 
     if (!text.endsWith('\n')) appendFileSync(file, '\n');
-    return new Session(replay(changes), (change) => write(file, change));
+    const { messages, piles } = replay(changes);
+    return new Session(messages, (change) => write(file, change), piles);
   }
   return undefined;
 }
 
-function replay(entries: Entry[]): Message[] {
+function replay(entries: Entry[]): { messages: Message[]; piles: Piles } {
   let messages: Message[] = [];
+  let piles = NO_STEPS;
   for (const entry of entries) {
-    if (entry.kind === 'append') messages.push(...entry.messages);
-    if (entry.kind === 'replace') messages = [...entry.messages];
+    switch (entry.kind) {
+      case 'append':
+        messages.push(...entry.messages);
+        break;
+      case 'replace':
+        messages = [...entry.messages];
+        break;
+      case 'step':
+      case 'undo':
+      case 'redo':
+      case 'forget':
+        piles = changePiles(piles, entry);
+    }
   }
-  return messages;
+  return { messages, piles };
 }
 
 function readEntries(text: string): Entry[] {
@@ -57,5 +72,6 @@ function readEntries(text: string): Entry[] {
 }
 
 function write(file: string, entry: Entry) {
-  appendFileSync(file, `${JSON.stringify(entry)}\n`, { mode: 0o600 });
+  const isHistory = 'step' in entry;
+  appendFileSync(file, `${JSON.stringify(isHistory ? limitSize(entry) : entry)}\n`, { mode: 0o600 });
 }
