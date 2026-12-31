@@ -41,11 +41,11 @@ test('shows the command with all its files', () => {
 });
 
 test('names what cannot be undone', () => {
-  const withLink = { ...plan, files: [], cannotUndo: ['link'] };
+  const withLink = { ...plan, files: [], cannotUndo: ['link (a link)'] };
 
   const text = formatPlan(withLink);
 
-  assert.equal(text, 'link cannot be undone (a link, or only its permissions changed)');
+  assert.equal(text, 'Cannot undo: link (a link)');
 });
 
 test('shortens long plans', () => {

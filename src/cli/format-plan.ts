@@ -10,7 +10,7 @@ const NOTES: Partial<Record<Effect, string>> = {
 export function formatPlan({ command, files, skipped, cannotUndo }: Plan): string {
   return [
     ...[...new Set(skipped)].map((file) => describeSkipped(file, skipped)),
-    ...[...new Set(cannotUndo)].map((file) => `${file} cannot be undone (a link, or only its permissions changed)`),
+    ...[...new Set(cannotUndo)].map((file) => `Cannot undo: ${file}`),
     ...(command === undefined ? [] : [`Command: ${command}`]),
     ...shorten(files.map(formatFile), MOST_FILES, 'files'),
   ].join('\n');

@@ -7,6 +7,7 @@ import { Snapshots } from '../../src/snapshots/snapshots.ts';
 import { createChangeTracker, type TrackChanges } from '../../src/snapshots/track-changes.ts';
 import { editFile } from '../../src/tools/edit-file.ts';
 import { describeForModel } from '../../src/undo/describe-for-model.ts';
+import { stepOfCommand } from '../../src/undo/step-of-command.ts';
 import { EditHistory } from '../../src/undo/edit-history.ts';
 
 let project: string;
@@ -18,11 +19,7 @@ beforeEach(async () => {
   history = new EditHistory(project);
   trackChanges = createChangeTracker(new Snapshots(project, await newFolder()), {
     onChanges: (command, files) =>
-      history.recordStep({
-        command,
-        edits: files.flatMap(({ edit }) => edit ?? []),
-        cannotUndo: files.filter(({ edit }) => !edit).map(({ path }) => path),
-      }),
+      history.recordStep(stepOfCommand(command, files)),
     onProblem: (reason) => assert.fail(reason),
   });
 });
@@ -197,7 +194,7 @@ test('names what it cannot undo', async () => {
 
   const plan = (await history.planUndo())!;
 
-  assert.deepEqual([plan.files, plan.cannotUndo], [[], ['link']]);
+  assert.deepEqual([plan.files, plan.cannotUndo], [[], ['link (a link, or only its permissions changed)']]);
 });
 
 test('undoes a command that changed many files', async () => {

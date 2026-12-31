@@ -1,15 +1,16 @@
 import { mkdir, readdir, readFile, rm, rmdir, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { writableInProject } from '../tools/inside-project.ts';
+import { changePiles, NO_STEPS, type HistoryChange, type Piles, type Step } from './piles.ts';
 import { reverseEdit, type Edit, type FileText } from './reverse-edit.ts';
 
 const AT_ONCE = 10;
+const PILES = { undo: 'done', redo: 'undone' } as const;
 const NO_FILE_CODES = ['ENOENT', 'ENOTDIR', 'EISDIR'];
 
 export const Effect = { NOTHING: 'nothing', CHANGE: 'change', CREATE: 'create', DELETE: 'delete' } as const;
 export type Effect = (typeof Effect)[keyof typeof Effect];
 
-export type Step = { command?: string; edits: Edit[]; cannotUndo?: string[] };
 export type FilePlan = { path: string; effect: Effect; changes: string[]; kept: string[] };
 export type Plan = {
   command?: string | undefined;
@@ -18,33 +19,39 @@ export type Plan = {
   cannotUndo: string[];
   apply: () => Promise<void>;
 };
+type Direction = 'undo' | 'redo';
 type Replacement = { edit: Edit; now: FileText; text: FileText; plan: FilePlan };
 
 export class EditHistory {
   #project: string;
-  #done: Step[] = [];
-  #undone: Step[] = [];
+  #piles: Piles;
+  #save: (change: HistoryChange) => void;
 
-  constructor(project: string) {
+  constructor(project: string, piles = NO_STEPS, save: (change: HistoryChange) => void = () => {}) {
     this.#project = project;
+    this.#piles = piles;
+    this.#save = save;
   }
 
   record = (edit: Edit) => this.recordStep({ edits: [edit] });
 
-  recordStep = (step: Step) => {
-    this.#done.push(step);
-    this.#undone = [];
-  };
+  recordStep = (step: Step) => this.#change({ kind: 'step', step });
 
   planUndo(): Promise<Plan | undefined> {
-    return this.#plan(this.#done, this.#undone);
+    return this.#plan('undo');
   }
 
   planRedo(): Promise<Plan | undefined> {
-    return this.#plan(this.#undone, this.#done);
+    return this.#plan('redo');
   }
 
-  async #plan(from: Step[], to: Step[]): Promise<Plan | undefined> {
+  #change(change: HistoryChange) {
+    this.#piles = changePiles(this.#piles, change);
+    this.#save(change);
+  }
+
+  async #plan(direction: Direction): Promise<Plan | undefined> {
+    const from = this.#piles[PILES[direction]];
     if (from.length === 0) return undefined;
     const skipped: string[] = [];
     const cannotUndo: string[] = [];
@@ -57,25 +64,23 @@ export class EditHistory {
       const usable = files.filter((file) => !isGone(file));
       if (usable.length === 0) continue;
       const replacements = await inGroups(usable, ({ edit, now }) => planFile(edit, now));
-      const apply = () => this.#apply(step, replacements, from, to);
+      const apply = () => this.#apply(step, replacements, direction);
       return { command: step.command, files: replacements.map(({ plan }) => plan), skipped, cannotUndo, apply };
     }
     return { files: [], skipped, cannotUndo, apply: async () => {} };
   }
 
-  async #apply(step: Step, all: Replacement[], from: Step[], to: Step[]) {
+  async #apply(step: Step, all: Replacement[], direction: Direction) {
     for (const { edit, now } of all) {
       if ((await this.#read(edit)) !== now) throw new Error(`${edit.path} was changed again, so nothing was done`);
     }
-    const position = from.lastIndexOf(step);
+    const pile = PILES[direction];
+    const position = this.#piles[pile].lastIndexOf(step);
     const needed = all.filter(({ now, text }) => text !== now);
-    if (needed.length === 0) {
-      from.splice(position, 1);
-      return;
-    }
+    if (needed.length === 0) return this.#change({ kind: 'forget', pile, position });
     await this.#replaceAll(needed);
-    to.push({ ...step, edits: needed.map(({ edit, now, text }) => ({ ...edit, before: now, after: text })) });
-    from.splice(position);
+    const edits = needed.map(({ edit, now, text }) => ({ ...edit, before: now, after: text }));
+    this.#change({ kind: direction, keep: position, step: { ...step, edits } });
   }
 
   async #replaceAll(replacements: Replacement[]) {

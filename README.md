@@ -62,7 +62,8 @@ or searched by the file tools. The list is in `src/tools/secret-files.ts`.
 ## Undo
 `/undo` takes back the last edit of the agent, or everything its last `bash` command did to
 your files, and `/redo` puts it back. If you changed a file in the meantime, your lines stay.
-It shows the result first and asks. It needs Git installed, and forgets its history when you quit.
+It shows the result first and asks. It needs Git installed. After a restart, `--continue`
+brings the undo history back with the chat, except for steps with over 10 million characters.
 
 ## Sandbox
 Every `bash` command runs in the macOS sandbox, after you approve it. It has no internet,
@@ -82,9 +83,9 @@ Put an `AGENTS.md` file in the project's root folder. Its text is added to the s
 prompt, so the agent sees it with every request.
 
 ## Saved chats
-Every chat is saved in `sessions/`, including the text of files the agent read. Chats are
-deleted 90 days after their last use, logs after 14 days. When the
-context is 75% full, the older part is replaced by a summary. `/compact` does it right
+Every chat is saved in `sessions/`, including the text of files the agent read, and the old
+and new text of files it changed, for `/undo`. Chats are deleted 90 days after their last
+use, logs after 14 days. When the context is 75% full, the older part is replaced by a summary. `/compact` does it right
 away. If you start Ollama with a different context size, set `CONTEXT_WINDOW` to match.
 
 ## Online backup
