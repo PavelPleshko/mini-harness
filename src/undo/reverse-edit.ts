@@ -4,13 +4,29 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 export type FileText = string | null;
-export type Edit = { path: string; before: FileText; after: FileText };
+export type Edit = {
+  path: string;
+  before: FileText;
+  after: FileText;
+  encoding?: 'utf8' | 'latin1';
+  executable?: boolean;
+};
 type Reversed = { text: FileText; changes: string[]; kept: string[] };
 
 const MARKER_SIZE = 40;
 const MOST_CONFLICTS = 127;
+const NOT_TEXT = '(not a text file)';
 
-export async function reverseEdit({ before, after }: Edit, now: FileText): Promise<Reversed> {
+export async function reverseEdit({ before, after, encoding }: Edit, now: FileText): Promise<Reversed> {
+  const isUntouched = now === after;
+  if (encoding === 'latin1') {
+    return isUntouched
+      ? { text: before, changes: [NOT_TEXT], kept: [] }
+      : { text: now, changes: [], kept: [NOT_TEXT] };
+  }
+  if (isUntouched && now === null) return { text: before, changes: allLines('+', before), kept: [] };
+  if (isUntouched && before === null) return { text: before, changes: allLines('-', now), kept: [] };
+
   const folder = await mkdtemp(join(tmpdir(), 'mini-undo-'));
   try {
     await Promise.all(Object.entries({ before, after, now }).map(([name, text]) => writeFile(join(folder, name), text ?? '')));
@@ -37,6 +53,11 @@ function git(folder: string, args: string[], highestGoodCode: number): Promise<s
       reject(new Error(`Git could not compare the files: ${stderr.trim() || error.message}`));
     });
   });
+}
+
+function allLines(sign: string, text: FileText): string[] {
+  if (!text) return [];
+  return text.replace(/\n$/, '').split('\n').map((line) => `${sign} ${line}`);
 }
 
 function changedLines(diff: string): string[] {

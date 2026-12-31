@@ -36,6 +36,7 @@ To save memory, start the server with a smaller context window:
     src/permissions/    what it may do without asking
     src/sandbox/        the limits for commands
     src/undo/           taking back edits
+    src/snapshots/      noticing what a command changed
     src/cli/            the terminal: input, questions, output
     src/shared/utils/   small helpers that belong to no feature
     test/               same folders as src/
@@ -59,15 +60,22 @@ Files that often hold secrets, such as `.env`, keys and `.npmrc`, cannot be read
 or searched by the file tools. The list is in `src/tools/secret-files.ts`.
 
 ## Undo
-`/undo` takes back the last edit of the agent, and `/redo` puts it back. If you changed the
-file in the meantime, your lines stay. It shows the result first and asks. It needs Git
-installed, covers `edit_file` and `write_file`, not `bash`, and forgets its history when you quit.
+`/undo` takes back the last edit of the agent, or everything its last `bash` command did to
+your files, and `/redo` puts it back. If you changed a file in the meantime, your lines stay.
+It shows the result first and asks. It needs Git installed, and forgets its history when you quit.
 
 ## Sandbox
 Every `bash` command runs in the macOS sandbox, after you approve it. It has no internet,
 cannot read your other files or secret files, and can write only in the project, except
 `.git`. So run `npm install` and `git commit` yourself. On other systems `bash` is off.
 Each system has its own file in `src/sandbox/systems/`.
+
+## Snapshots
+Before and after each command, the harness takes a snapshot of the project. It shows which
+files the command changed, and `/undo` uses the old versions. The snapshots are in a hidden
+Git repository in `~/.mini-harness/snapshots`, only on your computer, and are deleted after
+14 days without use. They leave out secret files, files Git ignores, `node_modules` and new
+files over 2 MB, so `/undo` cannot bring those back.
 
 ## Project instructions
 Put an `AGENTS.md` file in the project's root folder. Its text is added to the system

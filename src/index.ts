@@ -1,30 +1,38 @@
 #!/usr/bin/env node
 import { existsSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { createCodingAgent } from './agent/coding-agent.ts';
 import { formatCall } from './cli/format-call.ts';
+import { formatChanges } from './cli/format-changes.ts';
 import { formatPlan } from './cli/format-plan.ts';
 import { formatUsage } from './cli/format-usage.ts';
 import { Terminal } from './cli/terminal.ts';
 import { ModelService } from './model/model-service.ts';
 import { getProviderConfig } from './model/providers.ts';
 import { Permissions } from './permissions/permissions.ts';
+import { deleteOldSnapshots } from './snapshots/delete-old-snapshots.ts';
+import { Snapshots } from './snapshots/snapshots.ts';
+import { createChangeTracker } from './snapshots/track-changes.ts';
 import { createSession, resumeSession } from './sessions/session-files.ts';
 import { createFileLog } from './shared/utils/log.ts';
 import { tidyFolder } from './shared/utils/tidy-folder.ts';
+import { describeForModel } from './undo/describe-for-model.ts';
 import { EditHistory, Effect, type Plan } from './undo/edit-history.ts';
 
 const HOME = resolve(import.meta.dirname, '..');
 const ENV_FILE = join(HOME, '.env');
 const LOGS_FOLDER = join(HOME, 'logs');
 const SESSIONS_FOLDER = join(HOME, 'sessions');
+const SNAPSHOTS_FOLDER = join(homedir(), '.mini-harness', 'snapshots');
 const KEEP_LOGS_DAYS = 14;
+const KEEP_SNAPSHOTS_DAYS = 14;
 const KEEP_CHATS_DAYS = 90;
 
 async function main() {
   if (existsSync(ENV_FILE)) process.loadEnvFile(ENV_FILE);
-  tidyUp();
+  await tidyUp();
   const { file, log } = createFileLog(LOGS_FOLDER);
   const config = getProviderConfig(process.env.PROVIDER);
   const apiKey = config.apiKeyName ? process.env[config.apiKeyName] : undefined;
@@ -57,6 +65,17 @@ async function main() {
       onToolCall: (call) => terminal.writeLine(formatCall(call)),
       onSummary: (summary) => terminal.writeLine(`--- Summary, replaces the chat so far ---\n${summary}\n---`),
       onEdit: history.record,
+      trackChanges: createChangeTracker(new Snapshots(project, SNAPSHOTS_FOLDER), {
+        onChanges: (command, files) => {
+          terminal.writeLine(formatChanges(files));
+          history.recordStep({
+            command,
+            edits: files.flatMap(({ edit }) => edit ?? []),
+            cannotUndo: files.filter(({ edit }) => !edit).map(({ path }) => path),
+          });
+        },
+        onProblem: (reason) => terminal.writeLine(`  Could not check which files changed: ${reason}`),
+      }),
       onSubagentToolCall: (call) => terminal.writeLine(formatCall(call).replace(/^/gm, '  | ')),
       onSubagentFinish: (tokens) =>
         terminal.writeLine(`  | done, its context: ${tokens.toLocaleString('en-US')} tokens`),
@@ -71,15 +90,14 @@ async function main() {
     const change = async (name: string, plan: Plan | undefined, signal: AbortSignal) => {
       if (!plan) return terminal.writeLine(`Nothing to ${name}\n`);
       terminal.writeLine(formatPlan(plan));
-      if (plan.effect === Effect.GONE) return terminal.writeLine(`Nothing else to ${name}\n`);
-      if (plan.effect === Effect.NOTHING) {
+      if (plan.files.length === 0) return terminal.writeLine(`Nothing else to ${name}\n`);
+      if (plan.files.every(({ effect }) => effect === Effect.NOTHING)) {
         await plan.apply();
         return terminal.writeLine(`Nothing left to ${name} in this edit\n`);
       }
       if (!(await terminal.confirm('Apply?', signal))) return terminal.writeLine('Nothing was changed\n');
       await plan.apply();
-      const details = plan.effect === Effect.CHANGE ? `:\n${plan.changes.join('\n')}` : '';
-      agent.tell(`I used /${name}. Effect on ${plan.path}: ${plan.effect}${details}`);
+      agent.tell(describeForModel(name, plan));
       terminal.writeLine('Done\n');
     };
     const commands: Record<string, (signal: AbortSignal) => Promise<void>> = {
@@ -106,12 +124,13 @@ async function main() {
   }
 }
 
-function tidyUp() {
+async function tidyUp() {
   try {
     tidyFolder(LOGS_FOLDER, KEEP_LOGS_DAYS);
     tidyFolder(SESSIONS_FOLDER, KEEP_CHATS_DAYS);
+    await deleteOldSnapshots(SNAPSHOTS_FOLDER, KEEP_SNAPSHOTS_DAYS);
   } catch (error) {
-    console.error(`Could not tidy up old logs and chats: ${messageOf(error)}`);
+    console.error(`Could not tidy up old logs, chats and snapshots: ${messageOf(error)}`);
   }
 }
 
