@@ -10,6 +10,7 @@ export type EvalTask = {
   name: string;
   prompt: string;
   files: Files;
+  usesGit?: true;
   check: (result: Result) => void | Promise<void>;
   solution: { answer?: string; files?: Files };
 };

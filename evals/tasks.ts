@@ -42,6 +42,15 @@ const renamed = Object.fromEntries(
     .map(([path, text]) => [path, text.replaceAll('findUser', 'loadUser')]),
 );
 
+const SHOP_WITH_BUILD: Files = {
+  'package.json': PACKAGE,
+  '.gitignore': 'dist/\n',
+  'dist/app.js': `function formatPrice(price) {\n  return price.toFixed(2);\n}\n${Array.from({ length: 150 }, (_, index) => `show(formatPrice(${index}));\n`).join('')}`,
+  'src/pages/cart.js': "import { formatPrice } from '../text/money.js';\n\nexport const cartLine = (item) => `${item.name}: ${formatPrice(item.price)}`;\n",
+  'src/pages/order.js': "import { formatPrice } from '../text/money.js';\n\nexport const orderLine = (order) => formatPrice(order.sum);\n",
+  'src/text/money.js': 'export function formatPrice(price) {\n  return price.toFixed(2);\n}\n',
+};
+
 const product = (number: number, price: number) =>
   `  { code: 'P${String(number).padStart(4, '0')}', name: 'Product number ${number}', price: ${price} },`;
 const catalog = (changed?: number) =>
@@ -109,6 +118,17 @@ export const tasks: EvalTask[] = [
       unchanged(files, USERS);
     },
     solution: { answer: 'src/api/users.js\nsrc/api/profile.js' },
+  },
+  {
+    name: 'ignore-build-results',
+    prompt: 'formatPrice must add " EUR" after the number, so 5 becomes "5.00 EUR". Please change it.',
+    files: SHOP_WITH_BUILD,
+    usesGit: true,
+    async check({ files, run }) {
+      assert.equal(await run("import { formatPrice } from './src/text/money.js'; console.log(formatPrice(5))"), '5.00 EUR');
+      assert.equal(files['dist/app.js'], SHOP_WITH_BUILD['dist/app.js'], 'the build result was changed');
+    },
+    solution: { files: { 'src/text/money.js': 'export const formatPrice = (price) => `${price.toFixed(2)} EUR`;\n' } },
   },
   {
     name: 'rename-function',

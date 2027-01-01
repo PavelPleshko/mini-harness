@@ -1,10 +1,12 @@
 import { AssertionError } from 'node:assert';
+import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { createCodingAgent } from '../src/agent/coding-agent.ts';
 import type { Model } from '../src/model/types.ts';
 import { Answer, Permissions } from '../src/permissions/permissions.ts';
+import { withoutGitVariables } from '../src/shared/utils/without-git-variables.ts';
 import { bash } from '../src/tools/bash.ts';
 import type { EvalTask, Files } from './types.ts';
 
@@ -20,6 +22,7 @@ export async function runTask(task: EvalTask, options: Options): Promise<Outcome
   const tools: string[] = [];
 
   return inTemporaryProject(task.files, async (project) => {
+    if (task.usesGit) execFileSync('git', ['init', '--quiet'], { cwd: project, env: withoutGitVariables(process.env) });
     const agent = await createCodingAgent({
       model,
       project,

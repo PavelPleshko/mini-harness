@@ -59,6 +59,9 @@ Logs and saved chats always go to this folder, never into your project.
 Files that often hold secrets, such as `.env`, keys and `.npmrc`, cannot be read, edited
 or searched by the file tools. The list is in `src/tools/secret-files.ts`.
 
+The search also skips `node_modules` and everything Git ignores, such as `dist`. The agent
+can include these files if you ask about them, but never the secret ones.
+
 ## Undo
 `/undo` takes back the last edit of the agent, or everything its last `bash` command did to
 your files, and `/redo` puts it back. If you changed a file in the meantime, your lines stay.
