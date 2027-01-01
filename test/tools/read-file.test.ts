@@ -54,10 +54,40 @@ for (const [name, input] of [
   });
 }
 
-test('stops a long file between two lines', async () => {
-  await write(numbered(3000, (number) => `line ${number} ${'x'.repeat(20)}`));
+test('shows only the first lines of a long file when no part is given', async () => {
+  await write(numbered(3000, (number) => `line ${number}`));
+
+  const result = (await read()).split('\n');
+
+  assert.equal(result.length, 101);
+  assert.deepEqual(result.slice(99), [
+    '100|line 100',
+    '[Lines 1-100 of 3000. Find what you need with search_files, or use from_line 101]',
+  ]);
+});
+
+test('shows a file with many short lines completely when it fits', async () => {
+  await write(numbered(1000, () => 'x'));
+
+  const result = (await read()).split('\n');
+
+  assert.equal(result.length, 1000);
+  assert.equal(result.at(-1), '1000|x');
+});
+
+test('the first look also stops at the limit when the lines are long', async () => {
+  await write(numbered(3000, () => 'x'.repeat(1000)));
 
   const result = await read();
+
+  assert.match(result, /\[Lines 1-18 of 3000\. .* use from_line 19\]$/);
+  assert.ok(result.length <= AGENT_LIMIT);
+});
+
+test('fills the limit when a part is given, and stops between two lines', async () => {
+  await write(numbered(3000, (number) => `line ${number} ${'x'.repeat(20)}`));
+
+  const result = await read({ from_line: 1 });
 
   const [, last] = result.match(/\n(\d+)\|line \1 x{20}\n\[Lines 1-\1 of 3000\. To read on, use from_line \d+\]$/)!;
   assert.ok(result.endsWith(`use from_line ${Number(last) + 1}]`));
