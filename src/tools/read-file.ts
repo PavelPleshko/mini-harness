@@ -4,11 +4,13 @@ import { defineTool } from './define-tool.ts';
 import { insideProject } from './inside-project.ts';
 
 const MAX_LENGTH = 19_000;
+const FIRST_LOOK_LINES = 100;
 
 export const readFile = defineTool({
   name: 'read_file',
   description:
     'Read a text file from the project, with "12|" before line 12. These numbers are not part of the file. ' +
+    `Without from_line and line_count, a long file shows only its first ${FIRST_LOOK_LINES} lines. ` +
     'In a long file, read only the part you need: find the line with search_files, then use from_line and line_count.',
   params: {
     path: { type: 'string', description: 'Path from the project root, such as src/cart.js' },
@@ -16,7 +18,8 @@ export const readFile = defineTool({
     line_count: { type: 'integer', description: 'How many lines to read. Leave it out to read to the end', optional: true },
   },
   approval: Approval.NOT_NEEDED,
-  async run({ path, from_line = 1, line_count = Infinity }, { project }) {
+  async run({ path, ...part }, { project }) {
+    const { from_line = 1, line_count = Infinity } = part;
     if (from_line < 1) throw new Error('from_line must be 1 or more');
     if (line_count < 1) throw new Error('line_count must be 1 or more');
 
@@ -27,9 +30,11 @@ export const readFile = defineTool({
     const numbered = lines
       .slice(from_line - 1, from_line - 1 + line_count)
       .map((line, index) => shorten(`${from_line + index}|${line}`));
-    const shown = numbered.slice(0, countFitting(numbered));
-    const lastLine = from_line + shown.length - 1;
-    return [...shown, ...describePart(from_line, lastLine, lines.length)].join('\n');
+    const fitting = countFitting(numbered);
+    const isFirstLook = part.from_line === undefined && part.line_count === undefined && fitting < lines.length;
+    const shown = numbered.slice(0, isFirstLook ? Math.min(fitting, FIRST_LOOK_LINES) : fitting);
+    const hint = describePart(from_line, from_line + shown.length - 1, lines.length, isFirstLook);
+    return [...shown, ...hint].join('\n');
   },
 });
 
@@ -44,8 +49,10 @@ function countFitting(lines: string[]): number {
   return tooMuch === -1 ? lines.length : tooMuch;
 }
 
-function describePart(first: number, last: number, total: number): string[] {
+function describePart(first: number, last: number, total: number, isFirstLook: boolean): string[] {
   if (first === 1 && last === total) return [];
-  const more = last < total ? `. To read on, use from_line ${last + 1}` : '';
-  return [`[Lines ${first}-${last} of ${total}${more}]`];
+  const part = `Lines ${first}-${last} of ${total}`;
+  if (last === total) return [`[${part}]`];
+  const readOn = `use from_line ${last + 1}`;
+  return [isFirstLook ? `[${part}. Find what you need with search_files, or ${readOn}]` : `[${part}. To read on, ${readOn}]`];
 }
