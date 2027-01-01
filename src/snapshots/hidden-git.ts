@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { withoutGitVariables } from '../shared/utils/without-git-variables.ts';
 
 const MAX_TIME_MS = 30_000;
 const MAX_OUTPUT = 200_000_000;
@@ -45,9 +46,8 @@ export class HiddenGit {
   }
 
   #environment(): NodeJS.ProcessEnv {
-    const others = Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_'));
     return {
-      ...Object.fromEntries(others),
+      ...withoutGitVariables(process.env),
       GIT_DIR: this.#folder,
       GIT_WORK_TREE: this.#project,
       GIT_CONFIG_GLOBAL: '/dev/null',
