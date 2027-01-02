@@ -68,6 +68,16 @@ your files, and `/redo` puts it back. If you changed a file in the meantime, you
 It shows the result first and asks. It needs Git installed. After a restart, `--continue`
 brings the undo history back with the chat, except for steps with over 10 million characters.
 
+## A check after every edit
+Put a file named `mini-harness.json` into your project:
+
+```json
+{ "afterEdit": "npm test" }
+```
+
+After each edit, the harness runs this command and tells the agent if it passed. It asks you
+once in each chat, before the first run. The command runs in the sandbox, like every other.
+
 ## Sandbox
 Every `bash` command runs in the macOS sandbox, after you approve it. It has no internet,
 cannot read your other files or secret files, and can write only in the project, except

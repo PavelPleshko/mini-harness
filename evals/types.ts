@@ -11,6 +11,7 @@ export type EvalTask = {
   prompt: string;
   files: Files;
   usesGit?: true;
+  afterEdit?: string;
   check: (result: Result) => void | Promise<void>;
   solution: { answer?: string; files?: Files };
 };
