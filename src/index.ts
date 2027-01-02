@@ -9,12 +9,14 @@ import { formatChanges } from './cli/format-changes.ts';
 import { formatPlan } from './cli/format-plan.ts';
 import { formatUsage } from './cli/format-usage.ts';
 import { Terminal } from './cli/terminal.ts';
+import { createAfterEdit } from './hooks/after-edit.ts';
 import { ModelService } from './model/model-service.ts';
 import { getProviderConfig } from './model/providers.ts';
 import { Permissions } from './permissions/permissions.ts';
 import { deleteOldSnapshots } from './snapshots/delete-old-snapshots.ts';
 import { Snapshots } from './snapshots/snapshots.ts';
 import { createChangeTracker } from './snapshots/track-changes.ts';
+import { readProjectSettings, SETTINGS_FILE } from './settings/project-settings.ts';
 import { createSession, resumeSession } from './sessions/session-files.ts';
 import { createFileLog } from './shared/utils/log.ts';
 import { tidyFolder } from './shared/utils/tidy-folder.ts';
@@ -38,6 +40,7 @@ async function main() {
   const config = getProviderConfig(process.env.PROVIDER);
   const apiKey = config.apiKeyName ? process.env[config.apiKeyName] : undefined;
   const project = resolve(process.env.PROJECT ?? '.');
+  const { afterEdit } = await readProjectSettings(project);
   const contextWindow = Number(process.env.CONTEXT_WINDOW) || config.contextWindow;
 
   const { values, positionals } = parseArgs({
@@ -62,6 +65,13 @@ async function main() {
         terminal.writeLine(`  Could not save this for /undo after a restart: ${messageOf(error)}`);
       }
     });
+    const trackChanges = createChangeTracker(new Snapshots(project, SNAPSHOTS_FOLDER), {
+      onChanges: (command, files) => {
+        terminal.writeLine(formatChanges(files));
+        history.recordStep(stepOfCommand(command, files));
+      },
+      onProblem: (reason) => terminal.writeLine(`  Could not check which files changed: ${reason}`),
+    });
     const agent = await createCodingAgent({
       model,
       project,
@@ -73,13 +83,19 @@ async function main() {
       onToolCall: (call) => terminal.writeLine(formatCall(call)),
       onSummary: (summary) => terminal.writeLine(`--- Summary, replaces the chat so far ---\n${summary}\n---`),
       onEdit: history.record,
-      trackChanges: createChangeTracker(new Snapshots(project, SNAPSHOTS_FOLDER), {
-        onChanges: (command, files) => {
-          terminal.writeLine(formatChanges(files));
-          history.recordStep(stepOfCommand(command, files));
-        },
-        onProblem: (reason) => terminal.writeLine(`  Could not check which files changed: ${reason}`),
-      }),
+      trackChanges,
+      afterEdit: afterEdit
+        ? createAfterEdit({
+            command: afterEdit,
+            project,
+            trackChanges,
+            isAllowed: (command, signal) => {
+              terminal.writeLine(formatCall({ type: 'tool_use', id: '', name: `after every edit, from ${SETTINGS_FILE}`, input: { command } }));
+              return terminal.confirm('Run this after every edit in this chat?', signal);
+            },
+            onResult: (summary) => terminal.writeLine(`  Check after the edit: ${summary}`),
+          })
+        : undefined,
       onSubagentToolCall: (call) => terminal.writeLine(formatCall(call).replace(/^/gm, '  | ')),
       onSubagentFinish: (tokens) =>
         terminal.writeLine(`  | done, its context: ${tokens.toLocaleString('en-US')} tokens`),

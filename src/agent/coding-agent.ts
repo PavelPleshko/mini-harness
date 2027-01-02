@@ -1,4 +1,5 @@
 import { createSystemPrompt } from '../context/system-prompt.ts';
+import type { AfterEdit } from '../hooks/after-edit.ts';
 import type { Model, ToolUseBlock } from '../model/types.ts';
 import type { Permissions } from '../permissions/permissions.ts';
 import type { TrackChanges } from '../snapshots/track-changes.ts';
@@ -20,6 +21,7 @@ type CodingAgentOptions = {
   onSummary?: (summary: string) => void;
   onEdit?: (edit: Edit) => void;
   trackChanges?: TrackChanges;
+  afterEdit?: AfterEdit | undefined;
   onSubagentToolCall?: (call: ToolUseBlock) => void;
   onSubagentFinish?: (tokens: number) => void;
 };

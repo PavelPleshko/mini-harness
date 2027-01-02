@@ -1,9 +1,5 @@
-import { mkdtemp, realpath, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { Approval } from '../permissions/permissions.ts';
-import { sandboxed, sandboxEnvironment } from '../sandbox/sandbox.ts';
-import { runCommand } from '../shared/utils/run-command.ts';
+import { runInSandbox } from '../sandbox/run-in-sandbox.ts';
 import { defineTool } from './define-tool.ts';
 
 export const bash = defineTool({
@@ -17,23 +13,8 @@ export const bash = defineTool({
     command: { type: 'string', description: 'The command to run' },
   },
   approval: Approval.PER_INPUT,
-  async run({ command }, { project, signal, trackChanges = (_, work) => work() }) {
-    const root = await realpath(project);
-    const temp = await realpath(await mkdtemp(join(tmpdir(), 'mini-harness-')));
-    try {
-      const commandLine = sandboxed(command, { project: root, temp });
-      const { outcome, output } = await trackChanges(command, () =>
-        runCommand(commandLine, {
-          cwd: root,
-          signal,
-          env: sandboxEnvironment(temp),
-          timeoutMs: 60_000,
-          maxOutput: 1_000_000,
-        }),
-      );
-      return `${outcome}\n${output}`;
-    } finally {
-      await rm(temp, { recursive: true, force: true });
-    }
+  async run({ command }, { project, signal, trackChanges }) {
+    const { outcome, output } = await runInSandbox(command, { project, signal, trackChanges });
+    return `${outcome}\n${output}`;
   },
 });

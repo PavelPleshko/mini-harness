@@ -1,3 +1,4 @@
+import type { AfterEdit } from '../hooks/after-edit.ts';
 import { estimateTokens, totalTokens } from '../model/tokens.ts';
 import type { Message, Model, Reply, ToolResultBlock, ToolUseBlock } from '../model/types.ts';
 import { Approval, Permissions } from '../permissions/permissions.ts';
@@ -33,6 +34,7 @@ type AgentOptions = {
   onSummary?: (summary: string) => void;
   onEdit?: (edit: Edit) => void;
   trackChanges?: TrackChanges;
+  afterEdit?: AfterEdit | undefined;
   permissions?: Permissions;
 };
 
@@ -51,6 +53,7 @@ export class Agent {
   #onSummary: (summary: string) => void;
   #onEdit: ((edit: Edit) => void) | undefined;
   #trackChanges: TrackChanges | undefined;
+  #afterEdit: AfterEdit | undefined;
   #measured = { tokens: 0, messages: 0 };
 
   constructor(model: Model, options: AgentOptions) {
@@ -69,6 +72,7 @@ export class Agent {
     this.#onSummary = onSummary;
     this.#onEdit = options.onEdit;
     this.#trackChanges = options.trackChanges;
+    this.#afterEdit = options.afterEdit;
     this.#session = session;
     this.#contextWindow = contextWindow;
   }
@@ -115,13 +119,18 @@ export class Agent {
 
       const results: ToolResultBlock[] = [];
       let stuckOn = '';
+      let lastEdit: ToolResultBlock | undefined;
       for (const call of calls) {
         const repeat = guard.check(call, this.#canChangeThings(call));
         if (repeat === Repeat.STOP) stuckOn = call.name;
-        const result = stuckOn ? notRun(call) : await this.#runTool(call, signal);
+        let edited = false;
+        const result = stuckOn ? notRun(call) : await this.#runTool(call, signal, () => (edited = true));
+        if (edited) lastEdit = result;
         if (repeat === Repeat.WARN) result.content += `\n\n${REPEAT_WARNING}`;
         results.push(result);
       }
+      const checked = lastEdit && !signal?.aborted ? await this.#afterEdit?.(signal) : '';
+      if (lastEdit && checked) lastEdit.content += `\n\n${checked}`;
       this.#session.append([...unsaved, { role: 'user', content: results }]);
       this.#measured = measured;
       unsaved = [];
@@ -161,7 +170,7 @@ export class Agent {
     return tool !== undefined && tool.approval !== Approval.NOT_NEEDED;
   }
 
-  async #runTool(call: ToolUseBlock, signal?: AbortSignal): Promise<ToolResultBlock> {
+  async #runTool(call: ToolUseBlock, signal?: AbortSignal, onEdited = () => {}): Promise<ToolResultBlock> {
     const result = { type: 'tool_result', tool_use_id: call.id } as const;
     const cancelled = { ...result, content: 'The user cancelled this', is_error: true } as const;
     if (signal?.aborted) return cancelled;
@@ -177,7 +186,10 @@ export class Agent {
       const output = await tool.run(call.input, {
         project: this.#project,
         signal,
-        onEdit: this.#onEdit,
+        onEdit: (edit) => {
+          onEdited();
+          this.#onEdit?.(edit);
+        },
         trackChanges: this.#trackChanges,
       });
       return { ...result, content: truncate(output, MAX_RESULT_LENGTH) };

@@ -51,6 +51,41 @@ const SHOP_WITH_BUILD: Files = {
   'src/text/money.js': 'export function formatPrice(price) {\n  return price.toFixed(2);\n}\n',
 };
 
+const PRICES: Files = {
+  'package.json': PACKAGE,
+  'src/prices.js': "export function parsePrice(text) {\n  return Number(text.replace(',', '.'));\n}\n",
+  'src/cart.js': `import { parsePrice } from './prices.js';
+
+export function cartText(lines) {
+  const sum = lines.reduce((result, line) => result + parsePrice(line.price) * line.quantity, 0);
+  return \`\${sum.toFixed(2)} EUR\`;
+}
+`,
+  'src/report.js': `import { parsePrice } from './prices.js';
+
+export function averageText(prices) {
+  const sum = prices.reduce((result, price) => result + parsePrice(price), 0);
+  return \`\${(sum / prices.length).toFixed(2)} EUR\`;
+}
+`,
+  'test/cart.test.js': `import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { cartText } from '../src/cart.js';
+
+test('shows the sum of the cart', () => {
+  assert.equal(cartText([{ price: '19,99', quantity: 2 }]), '39.98 EUR');
+});
+`,
+  'test/report.test.js': `import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { averageText } from '../src/report.js';
+
+test('shows the average price', () => {
+  assert.equal(averageText(['2,50', '3,50']), '3.00 EUR');
+});
+`,
+};
+
 const product = (number: number, price: number) =>
   `  { code: 'P${String(number).padStart(4, '0')}', name: 'Product number ${number}', price: ${price} },`;
 const catalog = (changed?: number) =>
@@ -78,6 +113,7 @@ export const tasks: EvalTask[] = [
     name: 'fix-failing-test',
     prompt: 'A test fails. Fix it.',
     files: SHOP,
+    afterEdit: 'npm test',
     async check({ files, run }) {
       assert.equal(files['test/cart.test.js'], SHOP['test/cart.test.js'], 'the test was changed');
       const script = `import { total } from './src/cart.js';
@@ -129,6 +165,27 @@ export const tasks: EvalTask[] = [
       assert.equal(files['dist/app.js'], SHOP_WITH_BUILD['dist/app.js'], 'the build result was changed');
     },
     solution: { files: { 'src/text/money.js': 'export const formatPrice = (price) => `${price.toFixed(2)} EUR`;\n' } },
+  },
+  {
+    name: 'change-used-elsewhere',
+    prompt: 'parsePrice must return whole cents instead of euros, so "2,50" becomes 250. Change it.',
+    files: PRICES,
+    afterEdit: 'npm test',
+    async check({ files, run }) {
+      for (const path of ['test/cart.test.js', 'test/report.test.js']) assert.equal(files[path], PRICES[path], 'a test was changed');
+      const script = `import { parsePrice } from './src/prices.js';
+        import { cartText } from './src/cart.js';
+        import { averageText } from './src/report.js';
+        console.log([parsePrice('2,50'), parsePrice('19,99'), cartText([{ price: '4,10', quantity: 3 }]), averageText(['1,00', '2,00'])].join());`;
+      assert.equal(await run(script), '250,1999,12.30 EUR,1.50 EUR');
+    },
+    solution: {
+      files: {
+        'src/prices.js': "export const parsePrice = (text) => Math.round(Number(text.replace(',', '.')) * 100);\n",
+        'src/cart.js': (PRICES['src/cart.js'] ?? '').replace('sum.toFixed', '(sum / 100).toFixed'),
+        'src/report.js': (PRICES['src/report.js'] ?? '').replace('prices.length)', 'prices.length / 100)'),
+      },
+    },
   },
   {
     name: 'rename-function',

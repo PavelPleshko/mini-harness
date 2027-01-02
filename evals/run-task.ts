@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { createCodingAgent } from '../src/agent/coding-agent.ts';
 import type { Model } from '../src/model/types.ts';
+import { createAfterEdit } from '../src/hooks/after-edit.ts';
 import { Answer, Permissions } from '../src/permissions/permissions.ts';
 import { withoutGitVariables } from '../src/shared/utils/without-git-variables.ts';
 import { bash } from '../src/tools/bash.ts';
@@ -27,6 +28,7 @@ export async function runTask(task: EvalTask, options: Options): Promise<Outcome
       model,
       project,
       contextWindow,
+      afterEdit: task.afterEdit ? createAfterEdit({ command: task.afterEdit, project, isAllowed: async () => true }) : undefined,
       permissions: new Permissions(async () => Answer.YES),
       onRequest: () => requests++,
       onToolCall: (call) => tools.push(call.name),
