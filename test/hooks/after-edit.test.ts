@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs';
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { Agent } from '../../src/agent/agent.ts';
 import { createAfterEdit } from '../../src/hooks/after-edit.ts';
 import type { Message, Model, Reply } from '../../src/model/types.ts';
@@ -65,6 +66,22 @@ test('asks again if the question was cancelled', options, async () => {
   const result = await afterEdit();
 
   assert.match(result, /passed/);
+});
+
+test('a check that was cancelled tells the model nothing', options, async () => {
+  const controller = new AbortController();
+  const shown: string[] = [];
+  const onResult = (summary: string) => shown.push(summary);
+  const afterEdit = createAfterEdit({ command: 'touch started; sleep 5', project, isAllowed: yes, onResult });
+  const cancelling = (async () => {
+    while (!existsSync(join(project, 'started'))) await sleep(20);
+    controller.abort();
+  })();
+
+  const [result] = await Promise.all([afterEdit(controller.signal), cancelling]);
+
+  assert.equal(result, '');
+  assert.deepEqual(shown, ['cancelled']);
 });
 
 test('runs in the sandbox', options, async () => {

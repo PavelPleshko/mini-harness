@@ -25,6 +25,10 @@ export function createAfterEdit({ command, project, isAllowed, onResult = () => 
     if (!allowed) return '';
     try {
       const { outcome, output } = await runInSandbox(command, { project, signal, trackChanges });
+      if (signal?.aborted) {
+        onResult('cancelled');
+        return '';
+      }
       const passed = outcome === PASSED;
       onResult(passed ? 'passed' : `failed, ${outcome}`);
       if (passed) return `"${command}" ran by itself after this edit and passed.`;
